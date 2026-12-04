@@ -9,6 +9,14 @@
     <title>معين | لوحة اليوم</title>
   </head>
   <body>
+    <div id="window-bar" class="window-bar" hidden>
+      <span>معين</span>
+      <div class="window-controls">
+        <button type="button" data-action="window-control" data-control="minimize" aria-label="تصغير النافذة" title="تصغير النافذة"><i data-icon="minus"></i></button>
+        <button type="button" data-action="display-mode" data-mode="workarea" aria-label="تكبير النافذة" title="تكبير النافذة"><i data-icon="square"></i></button>
+        <button type="button" data-action="window-control" data-control="close" aria-label="إغلاق النافذة" title="إغلاق النافذة"><i data-icon="x"></i></button>
+      </div>
+    </div>
     <main class="shell signed-out">
       <section class="overview" id="overview" aria-label="لوحة اليوم">
         <div class="identity">
@@ -17,7 +25,10 @@
         <div class="toolbar">
           <button class="icon-button theme-button" id="theme" type="button" aria-label="تبديل المظهر" title="تبديل المظهر" hidden><i data-icon="moon"></i></button>
           <button class="icon-button" id="settings" type="button" aria-label="الإعدادات" title="الإعدادات" hidden><i data-icon="settings-2"></i></button>
-          <button class="icon-button" id="fullscreen" type="button" data-action="fullscreen" aria-label="ملء الشاشة" title="ملء الشاشة" hidden><i data-icon="maximize"></i></button>
+          <details id="display-menu" class="display-menu" hidden>
+            <summary class="icon-button" aria-label="خيارات العرض" title="خيارات العرض"><i data-icon="maximize"></i></summary>
+            <div id="display-options" class="display-options" role="group" aria-label="أوضاع العرض"></div>
+          </details>
           <button class="button primary account-button" id="account" type="button" aria-label="تسجيل الدخول"><i data-icon="user-round"></i><span>تسجيل الدخول</span></button>
           <button class="button" id="signup" type="button" data-action="signup">إنشاء حساب</button>
         </div>

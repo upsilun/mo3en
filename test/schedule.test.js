@@ -3,12 +3,31 @@ import assert from 'node:assert/strict'
 import { adjacentOccurrence, countdown, fromHijri, taskOccurrence, toHijri } from '../src/dates.js'
 import { clockPhase, nextPrayer, prayerTimes } from '../src/sky.js'
 import { pendingAlerts } from '../src/alerts.js'
+import { reminderRows } from '../src/reminders.js'
 
 test('أم القرى يعود إلى نفس التاريخ الميلادي ويرفض الأيام غير الموجودة', () => {
   for (const date of ['2024-02-29', '2026-12-04', '2030-01-01']) {
     assert.equal(fromHijri(...toHijri(date).split('-').map(Number)), date)
   }
   assert.equal(fromHijri(1448, 6, 31), null)
+})
+
+test('يعرض آخر تذكيرين فائتين ثم يبرز أقرب تذكير، مع إبقاء الأرشيف كاملًا', () => {
+  const entry = (id, start, time, type = '') => ({ id, start, time, type })
+  const records = [
+    entry('later', '2026-12-04', '15:00', 'اختبار'),
+    entry('old', '2026-12-01', '15:00'),
+    entry('recent', '2026-12-04', '08:30'),
+    entry('next', '2026-12-04', '10:00'),
+    entry('yesterday', '2026-12-03', ''),
+    entry('all-day', '2026-12-04', '')
+  ]
+  const now = new Date('2026-12-04T09:00:00+03:00')
+  const state = { timeZone: 'Asia/Riyadh', preferences: { smart: true } }
+  assert.deepEqual(reminderRows(records, state, now).map(({ item, emphasis }) => [item.id, emphasis]), [
+    ['recent', 'recent'], ['yesterday', 'recent'], ['next', 'next'], ['later', undefined], ['all-day', undefined]
+  ])
+  assert.deepEqual(reminderRows(records, { ...state, archive: true }, now).map(row => row.item.id), ['recent', 'yesterday', 'old'])
 })
 
 test('التكرار الشهري في يوم ٣١ ينتهي عند آخر يوم في الشهر الأقصر', () => {

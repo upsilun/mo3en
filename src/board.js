@@ -1,12 +1,11 @@
 import { addDays, adjacentOccurrence, asDate, atTime, countdown, dateKey, gregorian, taskOccurrence, weekStart } from './dates.js'
 import { categoryColor, colorStyle, escaped as e, icon, repeatNames, typeIcon } from './ui.js'
+import { reminderRows } from './reminders.js'
 
 const weekdays = ['أحد', 'اثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت']
 const fullDate = key => gregorian(asDate(key), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
 const shortDate = key => gregorian(asDate(key), { month: 'short', day: 'numeric' })
 const stampedDate = (key, today) => key === today ? 'اليوم' : key === addDays(today, 1) ? 'غدًا' : shortDate(key)
-const dueFor = (item, zone) => atTime(item.start, item.time || '23:59', zone)
-const important = { 'اختبار': 20, 'واجب': 12, 'اجتماع': 6 }
 
 function countLabel(value) {
   return value === 1 ? 'عنصر واحد' : value === 2 ? 'عنصران' : `${value} ${value < 11 ? 'عناصر' : 'عنصرًا'}`
@@ -35,23 +34,8 @@ function taskRows(records, selected, today) {
   })
 }
 
-function reminderRows(records, state, now) {
-  const due = item => dueFor(item, state.timeZone)
-  return records.filter(item => {
-    if (state.selected) return item.start === state.selected
-    return state.archive ? due(item) < now : due(item) >= now
-  }).sort((a, b) => {
-    const aTime = due(a).getTime()
-    const bTime = due(b).getTime()
-    if (state.archive && !state.selected) return bTime - aTime
-    const scoreA = aTime - (state.preferences.smart ? (important[a.type] || 0) * 3_600_000 : 0)
-    const scoreB = bTime - (state.preferences.smart ? (important[b.type] || 0) * 3_600_000 : 0)
-    return scoreA - scoreB || aTime - bTime
-  }).map(item => ({ item, occurrence: item.start, status: due(item) < now ? 'late' : 'open' }))
-}
-
 function entry(row, state, now) {
-  const { item, occurrence, status } = row
+  const { item, occurrence, status, emphasis } = row
   const task = item.kind === 'tasks'
   const category = state.categories.find(record => record.id === item.category)
   const today = dateKey(now, state.timeZone)
@@ -60,10 +44,11 @@ function entry(row, state, now) {
   if (!task && status !== 'late') {
     timing = timer === null ? 'طوال اليوم' : countdown(timer - now)
   }
+  if (!task && status === 'late') timing = 'فات الموعد'
   if (task && status === 'late') timing = 'فات موعدها'
   if (task && status === 'done') timing = 'مكتملة'
   const title = stampedDate(occurrence, today)
-  return `<article class="entry" data-status="${status}">
+  return `<article class="entry" data-status="${status}" ${emphasis ? `data-emphasis="${emphasis}"` : ''}>
     ${task
       ? `<button class="item-icon task-check" type="button" role="checkbox" aria-checked="${status === 'done'}" aria-label="إنجاز ${e(item.title)}" data-action="complete" data-id="${e(item.id)}" data-occurrence="${occurrence}">${status === 'done' ? icon('check') : ''}</button>`
       : `<span class="item-icon">${icon(typeIcon(item.type))}</span>`}
@@ -73,7 +58,10 @@ function entry(row, state, now) {
         ${!task && item.time ? `<span>·</span><span>${e(state.formatTime(atTime(item.start, item.time, state.timeZone)))}</span>` : ''}
       </div>
     </div>
-    <div class="item-date"><strong>${title}</strong><span class="muted" ${timing && timer !== null ? `data-countdown="${timer}"` : ''}>${timing}</span></div>
+    <div class="item-date">
+      ${timing ? `<strong class="item-timing" ${status === 'open' && timer !== null ? `data-countdown="${timer}"` : ''}>${timing}</strong>` : ''}
+      <span class="item-day">${title}</span>
+    </div>
     <button class="icon-button item-menu" aria-label="تعديل ${e(item.title)}" title="تعديل" type="button" data-action="edit" data-id="${e(item.id)}">${icon('ellipsis')}</button>
   </article>`
 }

@@ -10,7 +10,8 @@ const dist = join(__dirname, '..', 'dist')
 let window
 let tray
 let quitting = false
-const defaultWindowSettings = { secondary: false, fullscreen: false, background: false }
+const displayModes = ['windowed', 'workarea', 'fullscreen']
+const defaultWindowSettings = { secondary: false, displayMode: 'windowed', background: false }
 let windowSettings = { ...defaultWindowSettings }
 const loginPath = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath
 const canStart = process.platform === 'win32' && app.isPackaged
@@ -72,25 +73,55 @@ function settingsPath() {
   return join(app.getPath('userData'), 'window-settings.json')
 }
 
+function writeJson(path, value) {
+  writeFileSync(path + '.tmp', JSON.stringify(value), 'utf8')
+  renameSync(path + '.tmp', path)
+}
+
+function readCity() {
+  try {
+    return JSON.parse(readFileSync(join(app.getPath('userData'), 'city.json'), 'utf8'))
+  } catch {
+    return null
+  }
+}
+
 function readWindowSettings() {
   try {
     const value = JSON.parse(readFileSync(settingsPath(), 'utf8'))
-    return Object.fromEntries(Object.keys(defaultWindowSettings).map(key => [key, value[key] === true]))
+    return {
+      secondary: value.secondary === true,
+      displayMode: displayModes.includes(value.displayMode) ? value.displayMode : value.fullscreen === true ? 'fullscreen' : 'windowed',
+      background: value.background === true
+    }
   } catch {
     return { ...defaultWindowSettings }
   }
 }
 
+function currentDisplayMode() {
+  if (window.isFullScreen()) return 'fullscreen'
+  return window.isMaximized() ? 'workarea' : 'windowed'
+}
+
+function setDisplayMode(mode) {
+  if (window.isFullScreen() && mode !== 'fullscreen') window.setFullScreen(false)
+  if (mode === 'fullscreen') window.setFullScreen(true)
+  else if (mode === 'workarea' && !window.isMaximized()) window.maximize()
+  else if (mode === 'windowed' && window.isMaximized()) window.unmaximize()
+  return currentDisplayMode()
+}
+
 function exposeSettings() {
-  return { ...windowSettings, canStart, startup: canStart && app.getLoginItemSettings({ path: loginPath }).openAtLogin, isFullscreen: window.isFullScreen() }
+  return { ...windowSettings, canStart, startup: canStart && app.getLoginItemSettings({ path: loginPath }).openAtLogin, activeMode: currentDisplayMode() }
 }
 
 function applyWindowSettings(reposition) {
-  const { secondary, fullscreen } = windowSettings
+  const { secondary, displayMode } = windowSettings
   const primary = screen.getPrimaryDisplay()
   const display = secondary && screen.getAllDisplays().find(item => item.id !== primary.id)
-  if (window.isFullScreen() && (!fullscreen || reposition)) window.setFullScreen(false)
   if (reposition && display && screen.getDisplayMatching(window.getBounds()).id !== display.id) {
+    if (window.isFullScreen()) window.setFullScreen(false)
     if (window.isMaximized()) window.unmaximize()
     const { x, y, width, height } = display.workArea
     const size = window.getNormalBounds()
@@ -98,7 +129,7 @@ function applyWindowSettings(reposition) {
     const h = Math.min(size.height, height)
     window.setBounds({ x: x + Math.round((width - w) / 2), y: y + Math.round((height - h) / 2), width: w, height: h })
   }
-  if (fullscreen && !window.isFullScreen()) window.setFullScreen(true)
+  setDisplayMode(displayMode)
 }
 
 function installBridge() {
@@ -109,15 +140,14 @@ function installBridge() {
   })
   handle('settings', exposeSettings)
   handle('save-settings', value => {
-    if (!value || ![...Object.keys(defaultWindowSettings), 'startup'].every(key => typeof value[key] === 'boolean')) {
+    if (!value || !displayModes.includes(value.displayMode) ||
+      !['secondary', 'background', 'startup'].every(key => typeof value[key] === 'boolean')) {
       throw new Error('Invalid window settings')
     }
-    const next = { secondary: value.secondary, fullscreen: value.fullscreen, background: value.background }
-    const path = settingsPath()
-    writeFileSync(path + '.tmp', JSON.stringify(next), 'utf8')
-    renameSync(path + '.tmp', path)
+    const next = { secondary: value.secondary, displayMode: value.displayMode, background: value.background }
+    writeJson(settingsPath(), next)
     const reposition = next.secondary && !windowSettings.secondary
-    const adjust = reposition || windowSettings.fullscreen !== next.fullscreen
+    const adjust = reposition || windowSettings.displayMode !== next.displayMode
     windowSettings = next
     if (canStart && app.getLoginItemSettings({ path: loginPath }).openAtLogin !== value.startup) {
       app.setLoginItemSettings({ path: loginPath, openAtLogin: value.startup })
@@ -125,10 +155,22 @@ function installBridge() {
     if (adjust) applyWindowSettings(reposition)
     return exposeSettings()
   })
-  handle('fullscreen', () => {
-    const target = !window.isFullScreen()
-    window.setFullScreen(target)
-    return target
+  handle('display-mode', mode => {
+    if (!displayModes.includes(mode)) throw new Error('Invalid display mode')
+    return setDisplayMode(mode)
+  })
+  handle('window-control', control => {
+    if (control === 'minimize') window.minimize()
+    else if (control === 'close') window.close()
+  })
+  handle('city', readCity)
+  handle('save-city', value => {
+    if (!value || typeof value.name !== 'string' || !value.name.trim() || value.name.length > 100 ||
+      !Number.isFinite(value.latitude) || Math.abs(value.latitude) > 90 ||
+      !Number.isFinite(value.longitude) || Math.abs(value.longitude) > 180) throw new Error('Invalid city')
+    const { name, latitude, longitude, timeZone } = value
+    if (timeZone !== undefined) new Intl.DateTimeFormat('en', { timeZone })
+    writeJson(join(app.getPath('userData'), 'city.json'), { name, latitude, longitude, timeZone })
   })
   handle('notify', (title, message) => {
     if (!Notification.isSupported() || typeof title !== 'string' || typeof message !== 'string' || notifications.size >= 12) return false
@@ -146,7 +188,7 @@ function installBridge() {
 
 function createWindow() {
   window = new BrowserWindow({
-    title: 'معين', width: 1320, height: 920, minWidth: 380, minHeight: 480, show: false,
+    title: 'معين', width: 1320, height: 920, minWidth: 380, minHeight: 480, show: false, frame: false,
     backgroundColor: '#f5f5f7', icon: appIcon, autoHideMenuBar: true,
     webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, backgroundThrottling: false, preload: join(__dirname, 'preload.cjs') }
   })
@@ -155,8 +197,8 @@ function createWindow() {
     if (windowSettings.background) window.showInactive()
     else window.show()
   })
-  for (const [event, active] of [['enter-full-screen', true], ['leave-full-screen', false]]) {
-    window.on(event, () => window.webContents.send('mo3en:fullscreen-changed', active))
+  for (const event of ['enter-full-screen', 'leave-full-screen', 'maximize', 'unmaximize']) {
+    window.on(event, () => window.webContents.send('mo3en:display-mode-changed', currentDisplayMode()))
   }
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', (event, url) => { if (!ownOrigin(url)) event.preventDefault() })

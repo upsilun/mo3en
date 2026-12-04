@@ -20,7 +20,18 @@ const dialog = $('#dialog')
 const body = $('#dialog-body')
 const stage = $('#panel-stage')
 const desktop = window.mo3enDesktop
-let location = readLocal('mo3en.location', cities[0])
+const nativeDisplay = Boolean(desktop?.setDisplayMode)
+const displayModes = {
+  windowed: nativeDisplay ? 'نافذة عادية' : 'عرض عادي',
+  workarea: nativeDisplay ? 'تكبير مع شريط مهام ويندوز' : 'عرض واسع',
+  fullscreen: 'ملء الشاشة بالكامل'
+}
+const displayMenu = $('#display-menu')
+let wideWeb = readLocal('mo3en.wide', false) === true
+let activeDisplay = 'windowed'
+const cityStorageKey = 'mo3en.location'
+let location = readLocal(cityStorageKey, cities[0])
+let cityVersion = 0
 const cityName = () => location.name === 'الرياض · الموقع الافتراضي' ? 'الرياض' : location.name
 const knownZone = () => location.timeZone || cities.find(city => city.name === cityName())?.timeZone
 const state = {
@@ -86,7 +97,8 @@ function renderAccount() {
   const label = state.user ? 'حسابي' : 'تسجيل الدخول'
   $('#account span').textContent = label
   $('#account').setAttribute('aria-label', label)
-  for (const selector of ['#workspace', '#calendar', '#board-title', '#theme', '#settings', '#fullscreen']) $(selector).hidden = !state.user
+  for (const selector of ['#workspace', '#calendar', '#board-title', '#theme', '#settings']) $(selector).hidden = !state.user
+  updateDisplayVisibility()
   $('#signup').hidden = Boolean(state.user)
   $('.shell').classList.toggle('signed-out', !state.user)
 }
@@ -184,8 +196,11 @@ async function refreshSky() {
           renderPanel()
           lastMinute = -1
         }
-        location = { ...location, timeZone: state.timeZone }
-        localStorage.setItem('mo3en.location', JSON.stringify(location))
+        if (location.timeZone !== state.timeZone) {
+          location = { ...location, timeZone: state.timeZone }
+          localStorage.setItem(cityStorageKey, JSON.stringify(location))
+          void desktop?.saveCity?.(location).catch(() => {})
+        }
       }
     }).catch(() => { if (job === skyJob) skyError = true })
   ])
@@ -313,7 +328,7 @@ async function showSettings() {
     </div>
     ${options ? `<fieldset class="settings-group"><legend>سطح المكتب</legend>
       ${checkField('secondary', 'الفتح على الشاشة الثانية', options.secondary)}
-      ${checkField('fullscreen', 'ملء الشاشة عند فتح معين', options.fullscreen)}
+      ${nativeDisplay ? `<label>وضع العرض عند فتح معين<select name="displayMode">${Object.entries(displayModes).map(([value, label]) => `<option value="${value}" ${value === options.displayMode ? 'selected' : ''}>${label}</option>`).join('')}</select></label>` : checkField('fullscreen', 'ملء الشاشة عند فتح معين', options.fullscreen)}
       ${checkField('background', 'الفتح بدون سحب التركيز من النافذة الحالية', options.background)}
       <label class="toggle"><input type="checkbox" name="startup" ${options.startup ? 'checked' : ''} ${options.canStart ? '' : 'disabled'}> التشغيل مع ويندوز</label>
       ${options.canStart ? '' : '<p class="form-note">خيار التشغيل مع ويندوز متاح في النسخة المحمولة.</p>'}
@@ -339,18 +354,37 @@ function showLocation() {
   </form>`)
 }
 
-function setLocation(value) {
+function applyLocation(value) {
+  cityVersion += 1
   location = value
   state.timeZone = knownZone()
-  localStorage.setItem('mo3en.location', JSON.stringify(value))
+  localStorage.setItem(cityStorageKey, JSON.stringify(value))
   prayers = []
   weather = null
   skyError = false
+  if (!state.user) return
   void refreshSky()
   tick()
   renderCalendar()
   renderPanel()
+}
+
+async function setLocation(value) {
+  await desktop?.saveCity?.(value)
+  applyLocation(value)
   dialog.close()
+  toast('تم حفظ المدينة على هذا الجهاز')
+}
+
+async function restoreDesktopCity() {
+  const version = cityVersion
+  const saved = await desktop.getCity()
+  if (version !== cityVersion) return
+  if (saved) applyLocation(saved)
+  else {
+    const existing = readLocal(cityStorageKey, null)
+    if (existing) await desktop.saveCity(existing)
+  }
 }
 
 function locate(button) {
@@ -365,7 +399,13 @@ function locate(button) {
     if (!dialog.open || version !== dialogVersion) return
     const point = { latitude: coords.latitude, longitude: coords.longitude }
     const name = await currentCity(point).catch(() => 'موقعي')
-    if (dialog.open && version === dialogVersion) setLocation({ ...point, name })
+    if (dialog.open && version === dialogVersion) {
+      try { await setLocation({ ...point, name }) }
+      catch {
+        button.disabled = false
+        status.textContent = 'تعذّر حفظ المدينة. جرّب مرة أخرى.'
+      }
+    }
   }, () => {
     if (dialog.open && version === dialogVersion) {
       button.disabled = false
@@ -447,7 +487,8 @@ async function submit(form) {
       if (!requireAccount()) return
       await backend.put('preferences', 'main', { hour24: fields.hour24.checked, smart: fields.smart.checked, alerts: fields.alerts.checked, lead: Number(fields.lead.value) })
       if (desktop) await desktop.saveSettings({
-        secondary: fields.secondary.checked, fullscreen: fields.fullscreen.checked,
+        secondary: fields.secondary.checked,
+        ...(nativeDisplay ? { displayMode: fields.displayMode.value } : { fullscreen: fields.fullscreen.checked }),
         background: fields.background.checked, startup: fields.startup.checked
       })
       lastMinute = -1
@@ -460,7 +501,7 @@ async function submit(form) {
       const value = custom ? { name: fields.cityName.value.trim() || 'موقع مخصص', latitude: Number(fields.latitude.value), longitude: Number(fields.longitude.value) }
         : fields.city.value === '' ? null : cities[Number(fields.city.value)]
       if (!value) throw new Error('اختر مدينة أو أدخل الإحداثيات.')
-      setLocation(value)
+      await setLocation(value)
       return
     }
   }
@@ -471,12 +512,36 @@ function focusControl(selector) {
   document.querySelector(selector)?.focus({ preventScroll: true })
 }
 
-function updateFullscreenButton(active) {
-  const label = active ? 'الخروج من ملء الشاشة' : 'ملء الشاشة'
-  const button = $('#fullscreen')
-  button.innerHTML = icon(active ? 'minimize' : 'maximize')
-  button.setAttribute('aria-label', label)
-  button.title = label
+function updateDisplayVisibility() {
+  displayMenu.hidden = !state.user && (!nativeDisplay || activeDisplay === 'windowed')
+  $('#window-bar').hidden = !nativeDisplay || activeDisplay !== 'windowed'
+}
+
+function renderDisplay(mode) {
+  activeDisplay = mode
+  document.documentElement.dataset.displayMode = mode
+  $('#display-options').innerHTML = Object.entries(displayModes).map(([value, label]) =>
+    `<button type="button" data-action="display-mode" data-mode="${value}" aria-pressed="${mode === value}">${label}${mode === value ? icon('check') : ''}</button>`).join('')
+  updateDisplayVisibility()
+}
+
+async function changeDisplay(mode) {
+  displayMenu.open = false
+  if (nativeDisplay) {
+    renderDisplay(await desktop.setDisplayMode(mode))
+    return
+  }
+  if (mode === 'fullscreen') {
+    if (desktop?.toggleFullscreen) renderDisplay(await desktop.toggleFullscreen() ? 'fullscreen' : 'windowed')
+    else if (document.fullscreenEnabled) {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen()
+    } else toast('افتح معين في تبويب مستقل لاستخدام ملء الشاشة.')
+    return
+  }
+  wideWeb = mode === 'workarea'
+  localStorage.setItem('mo3en.wide', JSON.stringify(wideWeb))
+  if (document.fullscreenElement) await document.exitFullscreen()
+  renderDisplay(mode)
 }
 
 async function action(button) {
@@ -565,12 +630,8 @@ async function action(button) {
       button.textContent = showPrayerSchedule ? 'عرض الساعة' : 'عرض الكل'
       renderSky(new Date())
       break
-    case 'fullscreen':
-      if (desktop) updateFullscreenButton(await desktop.toggleFullscreen())
-      else if (document.fullscreenElement) await document.exitFullscreen()
-      else if (document.fullscreenEnabled) await document.documentElement.requestFullscreen()
-      else toast('العرض الحالي لا يدعم ملء الشاشة. افتح معين في تبويب مستقل.')
-      break
+    case 'display-mode': await changeDisplay(button.dataset.mode); break
+    case 'window-control': await desktop?.windowControl?.(button.dataset.control); break
     case 'test-notification': {
       const status = await requestSystemNotifications()
       if (status !== 'granted') { toast('اسمح بالإشعارات من إعدادات الموقع في المتصفح.'); break }
@@ -583,6 +644,7 @@ async function action(button) {
 }
 
 document.addEventListener('click', event => {
+  if (displayMenu.open && !event.target.closest('#display-menu')) displayMenu.open = false
   const tab = event.target.closest('[data-tab]')
   if (tab) changeTab(tab.dataset.tab)
   const button = event.target.closest('[data-action]')
@@ -590,9 +652,19 @@ document.addEventListener('click', event => {
 })
 $('#account').addEventListener('click', () => showAuth())
 $('#settings').addEventListener('click', () => showSettings().catch(error => toast(errorMessage(error))))
-document.addEventListener('fullscreenchange', () => updateFullscreenButton(Boolean(document.fullscreenElement)))
-desktop?.onFullscreen(updateFullscreenButton)
-desktop?.getSettings().then(options => updateFullscreenButton(options.isFullscreen)).catch(() => {})
+document.addEventListener('fullscreenchange', () => renderDisplay(document.fullscreenElement ? 'fullscreen' : wideWeb ? 'workarea' : 'windowed'))
+desktop?.onDisplayMode?.(renderDisplay)
+desktop?.getSettings().then(options => renderDisplay(options.activeMode || (options.isFullscreen ? 'fullscreen' : 'windowed'))).catch(() => {})
+if (desktop?.getCity) void restoreDesktopCity().catch(() => {})
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || dialog.open) return
+  if (displayMenu.open) {
+    displayMenu.open = false
+    displayMenu.querySelector('summary').focus()
+  } else if (nativeDisplay && activeDisplay !== 'windowed') {
+    void changeDisplay('windowed').catch(error => toast(errorMessage(error)))
+  }
+})
 $('#theme').addEventListener('click', async () => {
   const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
   try {
@@ -620,6 +692,7 @@ $('.section-switch').addEventListener('keydown', event => {
   $(`#tab-${tab}`).focus()
 })
 hydrateIcons()
+renderDisplay(!nativeDisplay && wideWeb ? 'workarea' : 'windowed')
 updateState(state)
 const backend = cloudStorageBackend(updateState, error => toast(errorMessage(error)))
 setInterval(tick, 15_000)

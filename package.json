@@ -1,11 +1,13 @@
 {
   "name": "mo3en",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "معين — لوحة لتنظيم اليوم",
   "author": "معين",
   "private": true,
   "type": "module",
-  "engines": { "node": "22.x" },
+  "engines": {
+    "node": "22.x"
+  },
   "main": "desktop/main.cjs",
   "scripts": {
     "dev": "vite --host 127.0.0.1",

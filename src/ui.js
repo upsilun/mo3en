@@ -1,4 +1,4 @@
-const icons = import.meta.glob('/node_modules/lucide/icons/{asterisk,bell,list-todo,moon,sun,settings-2,user-round,layout-grid,calendar-days,plus,sparkles,chevron-right,chevron-left,clock-3,book-open,graduation-cap,users,ellipsis,check,map-pin,cloud-sun,cloud-fog,cloud-rain,cloud-snow,cloud-lightning,moon-star,sunrise,sunset,locate-fixed,x,trash-2,log-in,archive,calendar-range,notebook-pen,briefcase-business,maximize,minimize}.svg', {
+const icons = import.meta.glob('/node_modules/lucide/icons/{asterisk,bell,list-todo,moon,sun,settings-2,user-round,layout-grid,calendar-days,plus,sparkles,chevron-right,chevron-left,clock-3,book-open,graduation-cap,users,ellipsis,check,map-pin,cloud-sun,cloud-fog,cloud-rain,cloud-snow,cloud-lightning,moon-star,sunrise,sunset,locate-fixed,x,trash-2,log-in,archive,calendar-range,notebook-pen,briefcase-business,maximize,minimize,minus,square}.svg', {
   query: '?raw', import: 'default', eager: true
 })
 export const icon = name => icons[`/node_modules/lucide/icons/${name}.svg`] || ''
