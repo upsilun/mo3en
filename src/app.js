@@ -1,0 +1,625 @@
+import '@fontsource-variable/rubik'
+import './style.css'
+import dawnArt from './weather.webp'
+import morningArt from './morning.webp'
+import noonArt from './noon.webp'
+import afternoonArt from './afternoon.webp'
+import nightArt from './night.webp'
+import { asDate, clockParts, countdown, dateKey, formatTime, gregorian, hijriLabel } from './dates.js'
+import { pendingAlerts } from './alerts.js'
+import { requestSystemNotifications, sendSystemNotification } from './notifications.js'
+import { calendarMarkup, panelMarkup } from './board.js'
+import { actionRow, categoryFormMarkup, checkField, enhanceItemForm, errorField, itemFormMarkup, itemValue } from './forms.js'
+import { config, preferences, readLocal, useEmulators } from './storage.js'
+import { cloudStorageBackend } from './firebase.js'
+import { cities, clockPhase, currentCity, getPrayers, getWeather, nextPrayer } from './sky.js'
+import { colors, escaped as e, hydrateIcons, icon } from './ui.js'
+
+const $ = selector => document.querySelector(selector)
+const dialog = $('#dialog')
+const body = $('#dialog-body')
+const stage = $('#panel-stage')
+const desktop = window.mo3enDesktop
+let location = readLocal('mo3en.location', cities[0])
+const cityName = () => location.name === 'الرياض · الموقع الافتراضي' ? 'الرياض' : location.name
+const knownZone = () => location.timeZone || cities.find(city => city.name === cityName())?.timeZone
+const state = {
+  items: [], categories: [], user: null, tab: 'reminders', archive: false, selected: '', category: '', calendarTasks: false,
+  timeZone: knownZone(), month: dateKey(new Date(), knownZone()).slice(0, 7), preferences: { ...preferences },
+  formatTime: date => formatTime(date, state.preferences.hour24, state.timeZone)
+}
+const clockArt = { dawn: dawnArt, morning: morningArt, noon: noonArt, afternoon: afternoonArt, night: nightArt }
+let currentDay = ''
+let lastMinute = -1
+let toastTimer
+let panelTimer
+let categoryReturn = null
+let dialogVersion = 0
+let lastWeatherRefresh = 0
+let showPrayerSchedule = false
+let weather = null
+let prayers = []
+let skyError = false
+let skyJob = 0
+let deliveringAlerts = false
+const clock = $('.clock-card')
+
+function toast(message) {
+  const node = $('#toast')
+  node.textContent = message
+  if (node.showPopover && !node.matches(':popover-open')) node.showPopover()
+  node.classList.add('visible')
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => {
+    node.classList.remove('visible')
+    if (node.hidePopover && node.matches(':popover-open')) node.hidePopover()
+  }, 4700)
+}
+
+function renderPanel(animated = false) {
+  const current = stage.querySelector('.agenda-panel:not(.exiting)')
+  const next = document.createElement('div')
+  next.className = 'agenda-panel'
+  next.innerHTML = panelMarkup(state, new Date())
+  clearTimeout(panelTimer)
+  stage.querySelector('.exiting')?.remove()
+  if (!animated || !current) {
+    stage.replaceChildren(next)
+    return
+  }
+  const direction = state.tab === 'tasks' ? 1 : -1
+  stage.style.setProperty('--from', `${-direction * 23}px`)
+  stage.style.setProperty('--to', `${direction * 23}px`)
+  current.inert = true
+  current.classList.replace('entering', 'exiting') || current.classList.add('exiting')
+  next.classList.add('entering')
+  stage.append(next)
+  panelTimer = setTimeout(() => {
+    current.remove()
+    next.classList.remove('entering')
+  }, 300)
+}
+
+function renderCalendar() { $('#calendar').innerHTML = calendarMarkup(state, new Date()) }
+
+function renderAccount() {
+  const label = state.user ? 'حسابي' : 'تسجيل الدخول'
+  $('#account span').textContent = label
+  $('#account').setAttribute('aria-label', label)
+  for (const selector of ['#workspace', '#calendar', '#board-title', '#theme', '#settings', '#fullscreen']) $(selector).hidden = !state.user
+  $('#signup').hidden = Boolean(state.user)
+  $('.shell').classList.toggle('signed-out', !state.user)
+}
+
+function renderTheme() {
+  const theme = state.preferences.theme
+  document.documentElement.dataset.theme = theme
+  $('#theme').innerHTML = icon(theme === 'dark' ? 'sun' : 'moon')
+  document.querySelector('[name="theme-color"]').content = theme === 'dark' ? '#151518' : '#f5f5f7'
+}
+
+function updateState(data) {
+  if (state.user?.uid !== data.user?.uid) {
+    Object.assign(state, { selected: '', category: '', archive: false, month: dateKey(new Date(), state.timeZone).slice(0, 7) })
+    lastMinute = -1
+  }
+  Object.assign(state, data)
+  if (!state.categories.some(category => category.id === state.category)) state.category = ''
+  renderAccount()
+  renderTheme()
+  if (!state.user) {
+    stage.replaceChildren()
+    $('#calendar').replaceChildren()
+    return
+  }
+  renderPanel()
+  renderCalendar()
+  tick()
+  void checkAlerts(new Date())
+}
+
+function changeTab(tab) {
+  if (state.tab === tab) return
+  state.tab = tab
+  state.archive = false
+  for (const button of document.querySelectorAll('[data-tab]')) {
+    const selected = button.dataset.tab === tab
+    button.setAttribute('aria-selected', selected)
+    button.tabIndex = selected ? 0 : -1
+  }
+  stage.setAttribute('aria-labelledby', `tab-${tab}`)
+  renderPanel(true)
+}
+
+function updateClock(now) {
+  const { hour, minute } = clockParts(now, state.timeZone)
+  $('#clock-hours').textContent = String(state.preferences.hour24 ? hour : (hour % 12 || 12)).padStart(2, '0')
+  $('#clock-minutes').textContent = String(minute).padStart(2, '0')
+  $('#clock-period').textContent = state.preferences.hour24 ? '' : hour < 12 ? 'صباحًا' : 'مساءً'
+  $('#clock-city').textContent = cityName()
+  $('#clock-hijri').textContent = hijriLabel(now, state.timeZone)
+  $('#clock-gregorian').textContent = gregorian(now, { day: 'numeric', month: 'long', year: 'numeric', timeZone: state.timeZone })
+  const phase = clockPhase(now, prayers, state.timeZone)
+  if (clock.dataset.phase !== phase) {
+    clock.dataset.phase = phase
+    clock.style.setProperty('--clock-art', `url("${clockArt[phase]}")`)
+  }
+}
+
+function renderSky(now) {
+  const next = nextPrayer(now, prayers)
+  const formatted = (prayer, event) => formatTime(prayer[event], state.preferences.hour24, prayer.timeZone)
+  $('#prayer-current').innerHTML = next
+    ? `<i aria-hidden="true">${icon(next.prayer.icon)}</i><strong>${next.prayer.name}</strong>
+       <span>${next.event === 'adhan' ? 'الأذان' : 'الإقامة'} ${formatted(next.prayer, next.event)}</span>
+       <span class="prayer-timer">${next.prayer[next.event] > now ? `بعد ${countdown(next.prayer[next.event] - now)}` : 'الآن'}</span>`
+    : `<span>${skyError ? 'تعذّر تحميل المواقيت' : 'جارٍ تحميل المواقيت…'}</span>`
+  if (weather) $('#prayer-current').insertAdjacentHTML('beforeend',
+    `<span class="weather" title="${weather.description} · Open-Meteo">${icon(weather.icon)} ${weather.temperature}°</span>`)
+
+  if (!showPrayerSchedule) return
+  const today = dateKey(now, state.timeZone)
+  const rows = prayers.filter(prayer => prayer.key === today)
+  $('#prayer-schedule').innerHTML = `<h2>مواقيت اليوم</h2>
+    ${rows.length ? `<ul>${rows.map(prayer => `<li class="${prayer.iqama < now ? 'prayer-past' : ''}" ${prayer === next?.prayer ? 'aria-current="time"' : ''}>
+      <span><i aria-hidden="true">${icon(prayer.icon)}</i> <strong>${prayer.name}</strong></span>
+      <span>الأذان ${formatted(prayer, 'adhan')} <span aria-hidden="true">·</span> الإقامة ${formatted(prayer, 'iqama')}</span>
+    </li>`).join('')}</ul>` : '<p>مواقيت اليوم غير متاحة حاليًا.</p>'}
+    ${rows.some(prayer => prayer.ramadan) ? '<p>رمضان · العشاء بعد المغرب بساعتين</p>' : ''}`
+}
+
+async function refreshSky() {
+  const job = ++skyJob
+  lastWeatherRefresh = Date.now()
+  const selectedLocation = location
+  await Promise.allSettled([
+    getWeather(selectedLocation).then(value => { if (job === skyJob) weather = value }),
+    getPrayers(selectedLocation).then(value => {
+      if (job === skyJob) {
+        prayers = value
+        skyError = false
+        const zone = value[0]?.timeZone || knownZone()
+        if (zone !== state.timeZone) {
+          state.timeZone = zone
+          renderPanel()
+          lastMinute = -1
+        }
+        location = { ...location, timeZone: state.timeZone }
+        localStorage.setItem('mo3en.location', JSON.stringify(location))
+      }
+    }).catch(() => { if (job === skyJob) skyError = true })
+  ])
+  if (job === skyJob && state.user) tick()
+}
+
+function tick() {
+  if (!state.user) return
+  const now = new Date()
+  const today = dateKey(now, state.timeZone)
+  updateClock(now)
+  renderSky(now)
+  if (currentDay !== today) {
+    if (state.month === currentDay.slice(0, 7)) state.month = today.slice(0, 7)
+    currentDay = today
+    renderCalendar()
+    renderPanel()
+  }
+  for (const node of stage.querySelectorAll('[data-countdown]')) {
+    node.textContent = countdown(Number(node.dataset.countdown) - now)
+  }
+  if (Math.floor(now.getTime() / 60_000) !== lastMinute) {
+    lastMinute = Math.floor(now.getTime() / 60_000)
+    if (stage.querySelector('.agenda-panel:not(.exiting) [data-countdown]') && [...stage.querySelectorAll('[data-countdown]')].some(node => Number(node.dataset.countdown) < now)) renderPanel()
+    void checkAlerts(now)
+  }
+  if (now.getTime() - lastWeatherRefresh > 15 * 60_000) refreshSky()
+}
+
+async function checkAlerts(now) {
+  if (!state.user || deliveringAlerts) return
+  deliveringAlerts = true
+  const key = `mo3en.alerts.${state.user.uid}`
+  try {
+    const seen = Object.fromEntries(Object.entries(readLocal(key, {})).filter(([, stamp]) => now - stamp < 14 * 86_400_000))
+    const alerts = pendingAlerts(state.items, now, state.timeZone, state.preferences)
+    const titles = { tomorrow: 'مواعيد الغد', today: 'مواعيد اليوم', lead: 'مواعيد قريبة', due: 'حان الموعد' }
+    const message = list => list.map(alert => alert.item.title).slice(0, 3).join('، ') + (list.length > 3 ? ` وغيرها (${list.length - 3})` : '')
+    for (const [kind, title] of Object.entries(titles)) {
+      const group = alerts.filter(alert => alert.kind === kind)
+      const fresh = group.filter(alert => !seen[`screen:${alert.id}`])
+      if (fresh.length) toast(`${title} · ${message(fresh)}`)
+      for (const alert of fresh) seen[`screen:${alert.id}`] = now.getTime()
+      const system = group.filter(alert => !seen[`system:${alert.id}`])
+      if (system.length && await sendSystemNotification(title, message(system), system.map(alert => alert.id).join('|').slice(0, 220))) {
+        for (const alert of system) seen[`system:${alert.id}`] = now.getTime()
+      }
+    }
+    localStorage.setItem(key, JSON.stringify(seen))
+  } finally {
+    deliveringAlerts = false
+  }
+}
+
+function openDialog(title, markup) {
+  dialogVersion += 1
+  body.innerHTML = `<div class="dialog-heading"><h2 id="dialog-title">${e(title)}</h2><button type="button" class="icon-button" data-action="close" aria-label="إغلاق">${icon('x')}</button></div>${markup}`
+  dialog.setAttribute('aria-labelledby', 'dialog-title')
+  if (!dialog.open) dialog.showModal()
+  body.querySelector('input:not([type="checkbox"]), select, .primary')?.focus()
+}
+
+function requireAccount() {
+  if (!state.user) { showAuth(); return false }
+  return true
+}
+
+function showItem(item = null, draft = null) {
+  if (!requireAccount()) return
+  const isTask = (item?.kind || state.tab) === 'tasks'
+  openDialog(item ? (isTask ? 'تعديل المهمة' : 'تعديل التذكير') : (isTask ? 'مهمة جديدة' : 'تذكير جديد'), itemFormMarkup(state, item, new Date()))
+  const form = body.querySelector('form')
+  if (draft) for (const [name, value] of Object.entries(draft)) if (form.elements[name]) form.elements[name].value = value
+  enhanceItemForm(form, state)
+}
+
+function showCategories() {
+  openDialog('التصنيفات', categoryFormMarkup(state.categories))
+}
+
+function closeDialog() {
+  if (categoryReturn && body.querySelector('[data-form="category"]')) {
+    const { item, draft } = categoryReturn
+    categoryReturn = null
+    showItem(item, draft)
+    return
+  }
+  categoryReturn = null
+  dialog.close()
+}
+
+function showAuth(mode = 'signin') {
+  if (state.user) {
+    openDialog('حسابي', `<div class="form"><p dir="ltr">${e(state.user.email)}</p>
+      <p class="muted">${useEmulators ? 'تُحفظ مهامك وتذكيراتك في محاكي Firebase على هذا الجهاز.' : `تُحفظ مهامك وتذكيراتك في Firestore · <bdi>${e(config.projectId)}</bdi>`}</p>
+      <div class="form-actions"><button type="button" class="button danger" data-action="signout">تسجيل الخروج</button></div></div>`)
+    return
+  }
+  const reset = mode === 'reset'
+  const signup = mode === 'signup'
+  const title = reset ? 'استعادة كلمة المرور' : signup ? 'إنشاء حساب' : 'تسجيل الدخول'
+  openDialog(title, `<form class="form" data-form="auth" data-mode="${mode}">
+    <label>البريد الإلكتروني<input name="email" type="email" dir="ltr" autocomplete="email" required></label>
+    ${reset ? '' : `<label>كلمة المرور<input name="password" type="password" dir="ltr" autocomplete="${signup ? 'new-password' : 'current-password'}" minlength="6" required></label>`}
+    <div class="chips">
+      <button type="button" class="text-button" data-action="${signup || reset ? 'signin' : 'signup'}">${signup || reset ? 'تسجيل الدخول' : 'إنشاء حساب جديد'}</button>
+      ${!reset && !signup ? '<button type="button" class="text-button" data-action="reset">نسيت كلمة المرور؟</button>' : ''}
+    </div>
+    ${errorField}${actionRow(reset ? 'إرسال رابط الاستعادة' : title)}
+  </form>`)
+}
+
+async function showSettings() {
+  const options = desktop && await desktop.getSettings()
+  openDialog('الإعدادات', `<form class="form" data-form="settings">
+    ${checkField('hour24', 'عرض الساعة بنظام 24 ساعة', state.preferences.hour24)}
+    ${checkField('smart', 'ترتيب التذكيرات حسب الأهمية والموعد', state.preferences.smart)}
+    ${checkField('alerts', 'تنبيه إضافي قبل التذكيرات المحددة بوقت وعند موعدها', state.preferences.alerts)}
+    <label>التنبيه قبل التذكير المحدد بوقت<select name="lead">
+      ${[0, 5, 10, 15, 30, 60].map(minutes => `<option value="${minutes}" ${minutes === state.preferences.lead ? 'selected' : ''}>${minutes ? `${minutes} دقيقة` : 'عند الموعد فقط'}</option>`).join('')}
+    </select></label>
+    <div class="settings-group">
+      <p class="form-note">تنبيهات الغد واليوم تلقائية عند 9 صباحًا، أو في موعد التذكير إذا كان أبكر. أبقِ معين شغّالًا لاستقبالها.</p>
+      <button class="button" type="button" data-action="test-notification">${icon('bell')} ${desktop ? 'جرّب إشعار سطح المكتب' : 'فعّل وجرّب إشعار النظام'}</button>
+    </div>
+    ${options ? `<fieldset class="settings-group"><legend>سطح المكتب</legend>
+      ${checkField('secondary', 'الفتح على الشاشة الثانية', options.secondary)}
+      ${checkField('fullscreen', 'ملء الشاشة عند فتح معين', options.fullscreen)}
+      ${checkField('background', 'الفتح بدون سحب التركيز من النافذة الحالية', options.background)}
+      <label class="toggle"><input type="checkbox" name="startup" ${options.startup ? 'checked' : ''} ${options.canStart ? '' : 'disabled'}> التشغيل مع ويندوز</label>
+      ${options.canStart ? '' : '<p class="form-note">خيار التشغيل مع ويندوز متاح في النسخة المحمولة.</p>'}
+    </fieldset>` : ''}
+    ${errorField}${actionRow('حفظ الإعدادات')}
+  </form>`)
+}
+
+function showLocation() {
+  openDialog('مدينة الساعة والصلاة', `<form class="form" data-form="location">
+    <button type="button" class="button" data-action="locate">${icon('locate-fixed')} استخدم موقعي الدقيق</button>
+    <p class="form-note">تتبع الساعة والتقويم توقيت المدينة. عند استخدام موقعك الدقيق يُستخدم أيضًا للتعرّف على اسم المدينة.</p>
+    <label>مدينة سعودية<select name="city"><option value="">اختر مدينة</option>
+      ${cities.map((city, index) => `<option value="${index}" ${city.name === cityName() ? 'selected' : ''}>${city.name}</option>`).join('')}
+    </select></label>
+    <div class="form-row">
+      <label>خط العرض<input type="number" name="latitude" min="-90" max="90" step="any" dir="ltr" placeholder="24.7136"></label>
+      <label>خط الطول<input type="number" name="longitude" min="-180" max="180" step="any" dir="ltr" placeholder="46.6753"></label>
+    </div>
+    <label>اسم المدينة عند إدخال الإحداثيات<input name="cityName" maxlength="60" placeholder="اسم المدينة"></label>
+    <p class="form-note">حساب أم القرى. الإقامة تقديرية بعد 10 دقائق للفجر والمغرب و20 دقيقة لبقية الصلوات.</p>
+    ${errorField}${actionRow('حفظ الموقع')}
+  </form>`)
+}
+
+function setLocation(value) {
+  location = value
+  state.timeZone = knownZone()
+  localStorage.setItem('mo3en.location', JSON.stringify(value))
+  prayers = []
+  weather = null
+  skyError = false
+  void refreshSky()
+  tick()
+  renderCalendar()
+  renderPanel()
+  dialog.close()
+}
+
+function locate(button) {
+  const status = body.querySelector('.form-error')
+  if (!navigator.geolocation) {
+    status.textContent = 'الموقع الدقيق غير متاح هنا. اختر مدينة أو أدخل الإحداثيات.'
+    return
+  }
+  button.disabled = true
+  const version = dialogVersion
+  navigator.geolocation.getCurrentPosition(async ({ coords }) => {
+    if (!dialog.open || version !== dialogVersion) return
+    const point = { latitude: coords.latitude, longitude: coords.longitude }
+    const name = await currentCity(point).catch(() => 'موقعي')
+    if (dialog.open && version === dialogVersion) setLocation({ ...point, name })
+  }, () => {
+    if (dialog.open && version === dialogVersion) {
+      button.disabled = false
+      status.textContent = 'تعذّر الحصول على موقعك. اختر مدينة أو أدخل الإحداثيات.'
+    }
+  }, { enableHighAccuracy: true, timeout: 12_000, maximumAge: 300_000 })
+}
+
+function showDelete(group, item) {
+  openDialog('تأكيد الحذف', `<form class="form" data-form="delete" data-group="${group}" data-id="${e(item.id)}">
+    <p>حذف «${e(item.title)}»؟${group === 'categories' ? ' ستبقى العناصر المرتبطة به.' : ''}</p>
+    ${errorField}${actionRow('تأكيد الحذف')}
+  </form>`)
+}
+
+function errorMessage(error) {
+  if (error.code === 'auth/configuration-not-found' || error.message?.includes('CONFIGURATION_NOT_FOUND')) {
+    return 'خدمة تسجيل الدخول لم تُفعّل بعد في مشروع Firebase.'
+  }
+  const message = {
+    'auth/invalid-credential': 'تحقّق من البريد الإلكتروني وكلمة المرور.',
+    'auth/email-already-in-use': 'البريد الإلكتروني مسجّل مسبقًا.',
+    'auth/invalid-email': 'أدخل بريدًا إلكترونيًا صالحًا.',
+    'auth/weak-password': 'اختر كلمة مرور من ست خانات على الأقل.',
+    'auth/operation-not-allowed': 'تسجيل الدخول بالبريد الإلكتروني غير مفعّل في Firebase.',
+    'auth/network-request-failed': 'تعذّر الاتصال. حاول مجددًا.',
+    'permission-denied': 'تعذّر الوصول إلى البيانات. تحقّق من قواعد Firestore.'
+  }[error.code]
+  if (message) return message
+  return /^[\u0600-\u06ff]/.test(error.message || '') ? error.message : 'تعذّر إتمام العملية. حاول مجددًا.'
+}
+
+async function submit(form) {
+  const kind = form.dataset.form
+  const fields = form.elements
+  const id = form.dataset.id
+  const current = state.items.find(item => item.id === id)
+  switch (kind) {
+    case 'reminder':
+    case 'task': {
+      const value = itemValue(form, current)
+      if (id) await backend.updateItem(id, value)
+      else await backend.put('items', crypto.randomUUID(), value)
+      toast(kind === 'task' ? 'تم حفظ المهمة' : 'تم حفظ التذكير')
+      break
+    }
+    case 'category': {
+      const title = fields.title.value.trim()
+      if (!title) throw new Error('اكتب اسم التصنيف أولًا.')
+      if (state.categories.some(category => category.title === title)) throw new Error('هذا التصنيف موجود بالفعل.')
+      const unused = colors.filter(color => !state.categories.some(category => category.color === color))
+      const palette = unused.length ? unused : colors
+      const id = crypto.randomUUID()
+      await backend.put('categories', id, { title, color: palette[Math.floor(Math.random() * palette.length)] })
+      if (categoryReturn) categoryReturn.draft.category = id
+      closeDialog()
+      toast('تمت إضافة التصنيف')
+      return
+    }
+    case 'auth': {
+      if (!backend) throw new Error('جارٍ الاتصال بـ Firebase. حاول خلال لحظات.')
+      const email = fields.email.value.trim()
+      if (form.dataset.mode === 'reset') {
+        await backend.resetPassword(email)
+        toast('تم طلب رابط الاستعادة. راجع بريدك الإلكتروني.')
+      } else {
+        const method = form.dataset.mode === 'signup' ? 'signUp' : 'signIn'
+        await backend[method](email, fields.password.value)
+        toast('تم تسجيل الدخول')
+      }
+      break
+    }
+    case 'delete':
+      await backend.remove(form.dataset.group, id)
+      if (form.dataset.group === 'categories') { showCategories(); toast('تم حذف التصنيف'); return }
+      toast('تم الحذف')
+      break
+    case 'settings':
+      if (!requireAccount()) return
+      await backend.put('preferences', 'main', { hour24: fields.hour24.checked, smart: fields.smart.checked, alerts: fields.alerts.checked, lead: Number(fields.lead.value) })
+      if (desktop) await desktop.saveSettings({
+        secondary: fields.secondary.checked, fullscreen: fields.fullscreen.checked,
+        background: fields.background.checked, startup: fields.startup.checked
+      })
+      lastMinute = -1
+      tick()
+      toast('تم حفظ الإعدادات')
+      break
+    case 'location': {
+      const custom = fields.latitude.value !== '' || fields.longitude.value !== ''
+      if (custom && (fields.latitude.value === '' || fields.longitude.value === '')) throw new Error('أدخل خطي العرض والطول معًا.')
+      const value = custom ? { name: fields.cityName.value.trim() || 'موقع مخصص', latitude: Number(fields.latitude.value), longitude: Number(fields.longitude.value) }
+        : fields.city.value === '' ? null : cities[Number(fields.city.value)]
+      if (!value) throw new Error('اختر مدينة أو أدخل الإحداثيات.')
+      setLocation(value)
+      return
+    }
+  }
+  if (form.isConnected) dialog.close()
+}
+
+function focusControl(selector) {
+  document.querySelector(selector)?.focus({ preventScroll: true })
+}
+
+function updateFullscreenButton(active) {
+  const label = active ? 'الخروج من ملء الشاشة' : 'ملء الشاشة'
+  const button = $('#fullscreen')
+  button.innerHTML = icon(active ? 'minimize' : 'maximize')
+  button.setAttribute('aria-label', label)
+  button.title = label
+}
+
+async function action(button) {
+  const { action, id, date } = button.dataset
+  const item = state.items.find(record => record.id === id)
+  switch (action) {
+    case 'add': showItem(); break
+    case 'edit': if (item) showItem(item); break
+    case 'filter':
+      state.category = id
+      renderPanel()
+      focusControl('.agenda-panel [aria-pressed="true"].chip')
+      break
+    case 'archive': state.archive = !state.archive; renderPanel(); focusControl('[data-action="archive"]'); break
+    case 'smart':
+      if (requireAccount()) {
+        const smart = !state.preferences.smart
+        await backend.put('preferences', 'main', { smart })
+        focusControl('[data-action="smart"]')
+        toast(smart ? 'تم تفعيل الترتيب الذكي' : 'الترتيب حسب الموعد')
+      }
+      break
+    case 'complete':
+      if (item && requireAccount()) {
+        const done = !item.completed?.[button.dataset.occurrence]
+        await backend.complete(item, button.dataset.occurrence, done)
+        toast(done ? 'تم إنجاز المهمة' : 'أُعيدت المهمة إلى القائمة')
+      }
+      break
+    case 'categories': {
+      if (!requireAccount()) break
+      const form = button.closest('form')
+      categoryReturn = form ? {
+        item: button.dataset.return === 'new' ? null : state.items.find(record => record.id === button.dataset.return),
+        draft: Object.fromEntries([...form.elements].filter(field => field.name).map(field => [field.name, field.value]))
+      } : null
+      showCategories()
+      break
+    }
+    case 'confirm-delete': if (item) showDelete('items', item); break
+    case 'confirm-category': {
+      const category = state.categories.find(record => record.id === id)
+      if (category) showDelete('categories', category)
+      break
+    }
+    case 'month': {
+      const month = asDate(`${state.month}-01`)
+      month.setMonth(month.getMonth() + Number(button.dataset.delta))
+      state.month = dateKey(month).slice(0, 7)
+      renderCalendar()
+      focusControl(`[data-action="month"][data-delta="${button.dataset.delta}"]`)
+      break
+    }
+    case 'day':
+    case 'today':
+      state.selected = action === 'today' ? dateKey(new Date(), state.timeZone) : state.selected === date ? '' : date
+      if (state.selected) state.month = state.selected.slice(0, 7)
+      renderCalendar()
+      renderPanel()
+      focusControl(action === 'today' ? '[data-action="today"]' : `[data-date="${date}"]`)
+      break
+    case 'calendar-mode':
+      state.calendarTasks = !state.calendarTasks
+      if (state.calendarTasks) changeTab('tasks')
+      renderCalendar()
+      focusControl('[data-action="calendar-mode"]')
+      break
+    case 'clear-date': state.selected = ''; renderPanel(); renderCalendar(); focusControl('[data-action="add"]'); break
+    case 'close':
+      if (body.querySelector('[data-form="delete"][data-group="categories"]')) showCategories()
+      else closeDialog()
+      break
+    case 'signup': showAuth('signup'); break
+    case 'signin': showAuth(); break
+    case 'reset': showAuth('reset'); break
+    case 'signout': await backend.signOut(); dialog.close(); toast('تم تسجيل الخروج'); break
+    case 'suggest-time': button.closest('form').elements.time.value = button.dataset.time; break
+    case 'location': showLocation(); break
+    case 'locate': locate(button); break
+    case 'prayer-schedule':
+      showPrayerSchedule = !showPrayerSchedule
+      clock.classList.toggle('prayer-expanded', showPrayerSchedule)
+      $('#clock-display').inert = showPrayerSchedule
+      $('#prayer-schedule').inert = !showPrayerSchedule
+      button.setAttribute('aria-expanded', showPrayerSchedule)
+      button.textContent = showPrayerSchedule ? 'عرض الساعة' : 'عرض الكل'
+      renderSky(new Date())
+      break
+    case 'fullscreen':
+      if (desktop) updateFullscreenButton(await desktop.toggleFullscreen())
+      else if (document.fullscreenElement) await document.exitFullscreen()
+      else if (document.fullscreenEnabled) await document.documentElement.requestFullscreen()
+      else toast('العرض الحالي لا يدعم ملء الشاشة. افتح معين في تبويب مستقل.')
+      break
+    case 'test-notification': {
+      const status = await requestSystemNotifications()
+      if (status !== 'granted') { toast('اسمح بالإشعارات من إعدادات الموقع في المتصفح.'); break }
+      const shown = await sendSystemNotification('تنبيه تجريبي من معين', 'تنبيهات اليوم والغد جاهزة.', 'mo3en-system-test')
+      toast(shown ? 'أُرسل إشعار تجريبي إلى النظام' : 'تعذّر إرسال إشعار إلى النظام')
+      void checkAlerts(new Date())
+      break
+    }
+  }
+}
+
+document.addEventListener('click', event => {
+  const tab = event.target.closest('[data-tab]')
+  if (tab) changeTab(tab.dataset.tab)
+  const button = event.target.closest('[data-action]')
+  if (button) action(button).catch(error => toast(errorMessage(error)))
+})
+$('#account').addEventListener('click', () => showAuth())
+$('#settings').addEventListener('click', () => showSettings().catch(error => toast(errorMessage(error))))
+document.addEventListener('fullscreenchange', () => updateFullscreenButton(Boolean(document.fullscreenElement)))
+desktop?.onFullscreen(updateFullscreenButton)
+desktop?.getSettings().then(options => updateFullscreenButton(options.isFullscreen)).catch(() => {})
+$('#theme').addEventListener('click', async () => {
+  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
+  try {
+    if (state.user) await backend.put('preferences', 'main', { theme })
+  } catch (error) { toast(errorMessage(error)) }
+})
+dialog.addEventListener('cancel', event => { event.preventDefault(); closeDialog() })
+dialog.addEventListener('submit', async event => {
+  event.preventDefault()
+  const form = event.target
+  const button = form.querySelector('[type="submit"]')
+  const error = form.querySelector('.form-error')
+  button.disabled = true
+  error.textContent = ''
+  try { await submit(form) }
+  catch (failure) { error.textContent = errorMessage(failure) }
+  finally { button.disabled = false }
+})
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tick() })
+$('.section-switch').addEventListener('keydown', event => {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+  event.preventDefault()
+  const tab = event.key === 'Home' ? 'reminders' : event.key === 'End' ? 'tasks' : state.tab === 'tasks' ? 'reminders' : 'tasks'
+  changeTab(tab)
+  $(`#tab-${tab}`).focus()
+})
+hydrateIcons()
+updateState(state)
+const backend = cloudStorageBackend(updateState, error => toast(errorMessage(error)))
+setInterval(tick, 15_000)

@@ -1,0 +1,67 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(owner) {
+      return request.auth != null && request.auth.uid == owner;
+    }
+
+    function isText(value, maximum) {
+      return value is string && value.size() <= maximum;
+    }
+
+    function isDate(value) {
+      return value is string && value.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}');
+    }
+
+    function validItem(record) {
+      return isText(record.title, 120) && record.title.size() > 0
+        && isDate(record.start) && isText(record.category, 128)
+        && (validReminder(record) || validTask(record));
+    }
+
+    function validReminder(record) {
+      return record.kind == 'reminders'
+        && record.keys().hasOnly(['title', 'start', 'category', 'kind', 'calendar', 'time', 'type'])
+        && record.calendar in ['gregorian', 'hijri']
+        && record.time is string
+        && (record.time == '' || record.time.matches('([01][0-9]|2[0-3]):[0-5][0-9]'))
+        && isText(record.type, 24);
+    }
+
+    function validTask(record) {
+      return record.kind == 'tasks'
+        && record.keys().hasOnly(['title', 'start', 'category', 'kind', 'end', 'repeat', 'mode', 'completed'])
+        && (record.end == '' || isDate(record.end))
+        && record.repeat in ['once', 'daily', 'weekly', 'monthly']
+        && record.mode in ['day', 'week', 'month', 'custom']
+        && record.completed is map;
+    }
+
+    match /users/{owner}/items/{id} {
+      allow read, delete: if isOwner(owner);
+      allow create, update: if isOwner(owner) && validItem(request.resource.data);
+    }
+
+    match /users/{owner}/categories/{id} {
+      allow read, delete: if isOwner(owner);
+      allow create, update: if isOwner(owner)
+        && request.resource.data.keys().hasOnly(['title', 'color'])
+        && isText(request.resource.data.title, 32) && request.resource.data.title.size() > 0
+        && request.resource.data.color is string && request.resource.data.color.matches('#[0-9a-fA-F]{6}');
+    }
+
+    match /users/{owner}/preferences/main {
+      allow read, delete: if isOwner(owner);
+      allow create, update: if isOwner(owner) && validPreferences(request.resource.data);
+    }
+
+    function validPreferences(record) {
+      return record.keys().hasOnly(['smart', 'hour24', 'theme', 'alerts', 'lead'])
+        && record.get('smart', false) is bool
+        && record.get('hour24', false) is bool
+        && record.get('theme', 'light') in ['light', 'dark']
+        && record.get('alerts', false) is bool
+        && record.get('lead', 10) in [0, 5, 10, 15, 30, 60];
+    }
+  }
+}

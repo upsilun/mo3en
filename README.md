@@ -1,64 +1,54 @@
 # معين
-Moen (معين) is the essential digital helper for King Khalid University students, built to track academic deadlines, organize personal reminders, and manage daily tasks in one simple place. Sync your entire schedule across all your devices with a simple ID to stay organized and focused on your success at KKU.
 
-## ✨ Features
+لوحة عربية للتذكيرات والمهام تعمل في المتصفح وعلى ويندوز. الواجهة مشتركة بين Vite وElectron.
 
-  * **Academic Event Timeline:** A dynamic timeline that shows past, present, and future academic events with countdowns.
-  * **Personal Reminders:** Create your own reminders with custom dates, times, tags, and colors.
-  * **Standalone Task List:** A simple and separate to-do list to manage your daily goals.
-  * **Cross-Device Sync:** Use a simple 6-digit ID to log in and sync your data across any device.
-  * **Responsive Design:** A clean three-column layout on desktop that transforms into an intuitive tabbed interface on mobile devices.
-  * **Smart Suggestions:** Remembers colors used for specific tags and suggests them for faster entry.
-  * **Automatic Cleanup:** Keeps your database tidy by automatically removing old reminders.
+## استخدام معين
 
-## 💻 Tech Stack
+- الويب يعمل من المتصفح مباشرة. نسخة ويندوز المحمولة لنظام Windows x64 تُحمَّل من [GitHub Releases](https://github.com/upsilun/mo3en/releases).
+- نسخة الويب وملف ويندوز يتصلان بـ Firebase السحابي ويحتاجان اتصالًا بالإنترنت. يمكن استخدام الحساب نفسه في النسختين. محاكيات Firebase وNode.js وJava تخص تطوير المشروع فقط.
 
-  * **Frontend:** HTML5, CSS3, Vanilla JavaScript (ES6+)
-  * **Backend:** Google Firebase Firestore
+## التشغيل المحلي للمطورين
 
-## 🚀 Getting Started
+ثبّت Node.js 22.12 أو أحدث ضمن سلسلة 22، وJava 21، ثم شغّل من مجلد المشروع:
 
-This project is a single static `index.html` file with no build steps required. You can clone it, configure it, and run it immediately.
+```powershell
+npm.cmd ci
+npm.cmd run local
+```
 
-### Setup & Configuration
+افتح [معين محليًا](http://127.0.0.1:5173/) وأنشئ حسابًا محليًا للتجربة. يشغّل الأمر Vite ومحاكيَي Firebase Auth وFirestore على جهازك. عند الإغلاق الطبيعي بـ `Ctrl+C` تُصدَّر البيانات إلى `.firebase-local` وتُستعاد عند التشغيل التالي. يتصل `npm.cmd run dev` بمشروع Firebase السحابي.
 
-To get your own version of Moen up and running, follow these steps:
+## GitHub وVercel
 
-1.  **Set up Firebase:**
+استورد مستودع [upsilun/mo3en](https://github.com/upsilun/mo3en) في Vercel، واختر فرع الإنتاج `main` وجذر المستودع. أضف إعدادات تطبيق الويب من Firebase في **Environment Variables** بالأسماء الموجودة في [ملف المثال](.env.example). يضبط [إعداد Vercel](vercel.json) إطار Vite، ويثبّت الحزم من ملف القفل، ويبني بـ `npm run build` وينشر مجلد `dist`. ملفات المحاكي، الإصدارات التنفيذية، ملفات البيئة والبناء مستثناة من Git.
 
-      * Create a new project in the [Firebase Console](https://console.firebase.google.com/).
-      * In the project, create a **Firestore Database**. When prompted for security rules, choose **Start in test mode** for easy setup.
-      * Add a new **Web App** to your Firebase project. Firebase will provide you with a configuration object that contains your API keys. Copy this object.
+## ويندوز
 
-2.  **Add Your Firebase Keys:**
+يشغّل `npm.cmd run desktop` واجهة المشروع الحالية داخل Electron من ملفات البناء المحلية. لإعادة بناء إصدار ويندوز، انتقل إلى وسم الإصدار المطابق لرقم `package.json` وأضف إعدادات Firebase إلى `.env.local` حسب ملف المثال. شغّل `npm.cmd ci` ثم `npm.cmd run desktop:package` على ويندوز وأرفق الملف المحمول من مجلد `release` بالإصدار. عند التحديث أنهِ النسخة السابقة من أيقونة معين بجانب الساعة قبل تشغيل الملف الجديد.
 
-      * Open the `index.html` file.
-      * Find the `<script>` tag at the bottom of the file.
-      * Locate the `firebaseConfig` object and **replace the placeholder values with the configuration object you copied from your Firebase project.**
+لتجربة تحديثات الواجهة فورًا على ويندوز، اترك `npm.cmd run local` شغّالًا ونفّذ `npm.cmd run desktop:local` في طرفية ثانية. يستخدم المتصفح وتطبيق التطوير نفس الموقع المحلي والمحاكي. سجّل الدخول بالحساب المحلي نفسه في كل نافذة.
 
-    <!-- end list -->
+من إعدادات تطبيق ويندوز يمكنك اختيار الشاشة الثانية وملء الشاشة والفتح بدون سحب التركيز. خيار التشغيل مع ويندوز متاح في الحزمة المحمولة ويستخدم موقع ملفها التنفيذي. عند عدم اتصال شاشة ثانية يفتح التطبيق في الشاشة المتاحة.
 
-    ```javascript
-    const firebaseConfig = { 
-        /* PASTE YOUR FIREBASE CONFIG OBJECT HERE */ 
-    };
-    ```
+يشغّل `npm.cmd run check` اختبارات الجدولة والمواقيت.
 
-3.  **Customize Academic Events:**
+## تفعيل الحسابات والمزامنة
 
-      * In the same `<script>` tag, find the `academicEvents` array.
-      * You can **change, add, or remove events** in this JSON array to match your own university's or school's calendar.
+يقرأ التطبيق إعدادات عميل Firebase من متغيرات البيئة. انسخ الأسماء من `.env.example` إلى `.env.local` للتشغيل المرتبط بالسحابة على جهاز المطوّر. يظهر نموذج الحساب إلى أن يسجّل المستخدم دخوله، ويبدأ الحساب الجديد بقائمتين فارغتين.
 
-    <!-- end list -->
+1. انشر [قواعد المشروع](firestore.rules) في قاعدة Cloud Firestore الافتراضية من صفحة Rules في لوحة Firebase أو من الطرفية بعد تسجيل الدخول بحساب لديه صلاحية النشر:
 
-    ```javascript
-    const academicEvents = [ 
-        { title: "Midterm Exams Begin", date: "2025-10-20" }, 
-        { title: "Project Alpha Due", date: "2025-11-05" }, 
-        // ... add your own events here
-    ];
-    ```
+   ```powershell
+   npx.cmd firebase-tools deploy --only firestore:rules --project YOUR_PROJECT_ID
+   ```
 
-4.  **Run the App:**
+2. فعّل Email/Password في Firebase Authentication.
+3. أضف نطاق Vercel في Authorized domains داخل Firebase Authentication عند استخدام رابط استعادة كلمة المرور من الموقع.
 
-      * Save the `index.html` file and open it directly in your web browser. It's now fully functional and connected to your personal Firebase backend\!
+## المواعيد والتنبيهات
+
+- تستخدم المهام أيام التقويم المحلي. المهمة مرة واحدة ضمن فترة تظهر في أيامها ويكون آخر يوم موعدها. يتبع التكرار الشهري يوم البداية ويستخدم آخر يوم في الشهور الأقصر.
+- يرتّب معين التذكيرات بالموعد افتراضيًا. يقدّم الترتيب الذكي الاختبار حتى 20 ساعة، والواجب حتى 12 ساعة، والاجتماع حتى 6 ساعات في ترتيب العرض. يقترح أوقاتًا من التذكيرات المحفوظة مع ترجيح النوع والتصنيف المطابقين.
+- تنبيهات الغد واليوم تلقائية عند 9 صباحًا بتوقيت المدينة المختارة؛ إذا كان موعد اليوم أبكر يبدأ تنبيهه عند الموعد نفسه. يمكن إضافة تنبيه قبل التذكير المحدد بوقت وعند حلوله. يشغّل زر الاختبار في الإعدادات إشعار النظام بعد موافقة المتصفح. يجب أن تبقى صفحة الويب مفتوحة لحساب الاستحقاقات. إغلاق نافذة ويندوز يبقي التطبيق في علبة النظام والتنبيهات مستمرة.
+- صلاة أم القرى من [AlAdhan](https://aladhan.com/prayer-times-api) والطقس من [Open-Meteo](https://open-meteo.com/en/docs). يبدأ معين بالرياض ثم تتبع الساعة والتقويم والمواقيت المدينة المختارة. عند السماح بموقع الجهاز يُطلب اسم المدينة من [BigDataCloud](https://www.bigdatacloud.com/geocoding-apis/free-reverse-geocode-to-city-api). الإقامة تقديرية، ويُحسب العشاء في رمضان بعد المغرب بساعتين.
+- تحفظ الحسابات وعناصرها وتفضيلاتها في Firebase. في وضع `local` يستخدم معين محاكي Firebase محليًا، وفي بناء الإنتاج يستخدم المشروع السحابي. تحفظ المدينة وسجل الإشعارات على الجهاز. تحفظ إعدادات نافذة ويندوز في ملف التطبيق المحلي، ويضبط ويندوز خيار بدء التشغيل.

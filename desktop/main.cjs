@@ -1,0 +1,205 @@
+const { app, BrowserWindow, Menu, Tray, protocol, net, session, dialog, screen, ipcMain, Notification } = require('electron')
+const { readFileSync, writeFileSync, renameSync } = require('node:fs')
+const { join, relative, resolve, isAbsolute } = require('node:path')
+const { pathToFileURL } = require('node:url')
+
+const local = !app.isPackaged && process.argv.includes('--local')
+const start = new URL(local ? 'http://127.0.0.1:5173/' : 'mo3en://dashboard/')
+const appIcon = join(__dirname, 'icon.png')
+const dist = join(__dirname, '..', 'dist')
+let window
+let tray
+let quitting = false
+const defaultWindowSettings = { secondary: false, fullscreen: false, background: false }
+let windowSettings = { ...defaultWindowSettings }
+const loginPath = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath
+const canStart = process.platform === 'win32' && app.isPackaged
+const notifications = new Set()
+
+protocol.registerSchemesAsPrivileged([{
+  scheme: 'mo3en',
+  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true }
+}])
+
+function ownOrigin(url) {
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === start.protocol && parsed.host === start.host
+  } catch {
+    return false
+  }
+}
+
+function protectSession() {
+  const current = session.defaultSession
+  const isAllowed = (contents, permission, requestingUrl) =>
+    contents === window?.webContents && ownOrigin(requestingUrl) && ['notifications', 'geolocation'].includes(permission)
+  current.setPermissionCheckHandler(isAllowed)
+  current.setPermissionRequestHandler((contents, permission, callback, details) => {
+    if (!isAllowed(contents, permission, details.requestingUrl) || details.isMainFrame === false) {
+      callback(false)
+      return
+    }
+    if (permission === 'geolocation') {
+      dialog.showMessageBox(window, {
+        type: 'question', buttons: ['السماح', 'إلغاء'], defaultId: 1, cancelId: 1, title: 'موقع معين',
+        message: 'السماح لمعين باستخدام موقع هذا الجهاز لمواقيت الصلاة والطقس؟'
+      }).then(({ response }) => callback(response === 0), () => callback(false))
+    } else callback(true)
+  })
+}
+
+function serveApp(request) {
+  if (!ownOrigin(request.url) || request.method !== 'GET') return new Response(null, { status: 403 })
+  try {
+    const pathname = decodeURIComponent(new URL(request.url).pathname)
+    const target = resolve(dist, `.${pathname === '/' ? '/index.html' : pathname}`)
+    const inside = relative(dist, target)
+    if (!inside || inside.startsWith('..') || isAbsolute(inside)) return new Response(null, { status: 403 })
+    return net.fetch(pathToFileURL(target).href)
+  } catch {
+    return new Response(null, { status: 400 })
+  }
+}
+
+function showWindow() {
+  if (window.isMinimized()) window.restore()
+  window.show()
+  window.focus()
+}
+
+function settingsPath() {
+  return join(app.getPath('userData'), 'window-settings.json')
+}
+
+function readWindowSettings() {
+  try {
+    const value = JSON.parse(readFileSync(settingsPath(), 'utf8'))
+    return Object.fromEntries(Object.keys(defaultWindowSettings).map(key => [key, value[key] === true]))
+  } catch {
+    return { ...defaultWindowSettings }
+  }
+}
+
+function exposeSettings() {
+  return { ...windowSettings, canStart, startup: canStart && app.getLoginItemSettings({ path: loginPath }).openAtLogin, isFullscreen: window.isFullScreen() }
+}
+
+function applyWindowSettings(reposition) {
+  const { secondary, fullscreen } = windowSettings
+  const primary = screen.getPrimaryDisplay()
+  const display = secondary && screen.getAllDisplays().find(item => item.id !== primary.id)
+  if (window.isFullScreen() && (!fullscreen || reposition)) window.setFullScreen(false)
+  if (reposition && display && screen.getDisplayMatching(window.getBounds()).id !== display.id) {
+    if (window.isMaximized()) window.unmaximize()
+    const { x, y, width, height } = display.workArea
+    const size = window.getNormalBounds()
+    const w = Math.min(size.width, width)
+    const h = Math.min(size.height, height)
+    window.setBounds({ x: x + Math.round((width - w) / 2), y: y + Math.round((height - h) / 2), width: w, height: h })
+  }
+  if (fullscreen && !window.isFullScreen()) window.setFullScreen(true)
+}
+
+function installBridge() {
+  const handle = (method, callback) => ipcMain.handle(`mo3en:${method}`, (event, ...args) => {
+    if (event.sender !== window?.webContents || !event.senderFrame ||
+      event.senderFrame !== window.webContents.mainFrame || !ownOrigin(event.senderFrame.url)) throw new Error('Unauthorized window')
+    return callback(...args)
+  })
+  handle('settings', exposeSettings)
+  handle('save-settings', value => {
+    if (!value || ![...Object.keys(defaultWindowSettings), 'startup'].every(key => typeof value[key] === 'boolean')) {
+      throw new Error('Invalid window settings')
+    }
+    const next = { secondary: value.secondary, fullscreen: value.fullscreen, background: value.background }
+    const path = settingsPath()
+    writeFileSync(path + '.tmp', JSON.stringify(next), 'utf8')
+    renameSync(path + '.tmp', path)
+    const reposition = next.secondary && !windowSettings.secondary
+    const adjust = reposition || windowSettings.fullscreen !== next.fullscreen
+    windowSettings = next
+    if (canStart && app.getLoginItemSettings({ path: loginPath }).openAtLogin !== value.startup) {
+      app.setLoginItemSettings({ path: loginPath, openAtLogin: value.startup })
+    }
+    if (adjust) applyWindowSettings(reposition)
+    return exposeSettings()
+  })
+  handle('fullscreen', () => {
+    const target = !window.isFullScreen()
+    window.setFullScreen(target)
+    return target
+  })
+  handle('notify', (title, message) => {
+    if (!Notification.isSupported() || typeof title !== 'string' || typeof message !== 'string' || notifications.size >= 12) return false
+    const native = new Notification({ title: title.slice(0, 130), body: message.slice(0, 450), icon: appIcon })
+    notifications.add(native)
+    const clean = () => notifications.delete(native)
+    native.once('close', clean)
+    native.once('failed', clean)
+    native.once('click', () => { clean(); showWindow() })
+    setTimeout(clean, 60_000).unref()
+    native.show()
+    return true
+  })
+}
+
+function createWindow() {
+  window = new BrowserWindow({
+    title: 'معين', width: 1320, height: 920, minWidth: 380, minHeight: 480, show: false,
+    backgroundColor: '#f5f5f7', icon: appIcon, autoHideMenuBar: true,
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, backgroundThrottling: false, preload: join(__dirname, 'preload.cjs') }
+  })
+  window.once('ready-to-show', () => {
+    applyWindowSettings(true)
+    if (windowSettings.background) window.showInactive()
+    else window.show()
+  })
+  for (const [event, active] of [['enter-full-screen', true], ['leave-full-screen', false]]) {
+    window.on(event, () => window.webContents.send('mo3en:fullscreen-changed', active))
+  }
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  window.webContents.on('will-navigate', (event, url) => { if (!ownOrigin(url)) event.preventDefault() })
+  window.on('close', event => {
+    if (!quitting && tray) {
+      event.preventDefault()
+      window.hide()
+    }
+  })
+  window.loadURL(start.href).catch(error => {
+    dialog.showErrorBox('تعذّر فتح معين', error.message)
+    app.quit()
+  })
+}
+
+function createTray() {
+  tray = new Tray(appIcon)
+  tray.setToolTip('معين')
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'إظهار معين', click: showWindow },
+    { label: 'إبقاء النافذة في المقدمة', type: 'checkbox', click: menu => window.setAlwaysOnTop(menu.checked) },
+    { type: 'separator' },
+    { label: 'إنهاء معين', click: () => app.quit() }
+  ]))
+  tray.on('double-click', showWindow)
+}
+
+if (local) app.setPath('userData', join(app.getPath('appData'), 'Mo3en-local'))
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.setName('معين')
+  app.setAppUserModelId('app.mo3en.planner')
+  app.on('before-quit', () => { quitting = true })
+  app.on('second-instance', () => { if (window) showWindow() })
+  app.whenReady().then(() => {
+    windowSettings = readWindowSettings()
+    protocol.handle('mo3en', serveApp)
+    protectSession()
+    installBridge()
+    createWindow()
+    createTray()
+    screen.on('display-added', () => { if (windowSettings.secondary) applyWindowSettings(true) })
+  })
+}
