@@ -117,14 +117,24 @@ function createPortableUpdater({ appData, executable, version, log = console.war
       const data = Buffer.from(JSON.stringify({ executable, installer, manifest, sha256: asset.sha256, pid: process.pid, skipArgument })).toString('base64')
       const command = `$data = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${data}')) | ConvertFrom-Json\n${script}`
       const child = spawn(powershell, ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(command, 'utf16le').toString('base64')], {
-        detached: true, windowsHide: true, stdio: 'ignore'
+        windowsHide: true, stdio: ['ignore', 'pipe', 'ignore']
       })
-      await new Promise((resolve, reject) => {
-        child.once('spawn', resolve)
-        child.once('error', reject)
+      const ready = await new Promise(resolve => {
+        const timeout = setTimeout(() => {
+          child.kill()
+          resolve(false)
+        }, 5_000)
+        const finish = result => {
+          clearTimeout(timeout)
+          resolve(result)
+        }
+        child.once('error', () => finish(false))
+        child.once('exit', () => finish(false))
+        child.stdout.once('data', chunk => finish(chunk.toString().trim() === 'ready'))
       })
+      child.stdout.destroy()
       child.unref()
-      return true
+      return ready
     } catch (error) {
       log(error)
       return false

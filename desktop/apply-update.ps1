@@ -7,6 +7,7 @@ $replaced = $false
 $started = $false
 
 try {
+    Write-Output 'ready'
     $running = Get-Process -Id $data.pid -ErrorAction SilentlyContinue
     if ($running -and -not $running.WaitForExit(30000)) { throw 'Mo3en is still running' }
     [IO.File]::Copy($data.installer, $candidate)
