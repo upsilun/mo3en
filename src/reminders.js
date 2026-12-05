@@ -1,4 +1,4 @@
-import { addDays, atTime } from './dates.js'
+import { addDays, atTime, daysBetween, durationUnit } from './dates.js'
 
 const priorityHours = { 'اختبار': 20, 'واجب': 12, 'اجتماع': 6 }
 
@@ -24,12 +24,12 @@ export function reminderRows(records, state, now) {
   ]
 }
 
-export function reminderCountdown(milliseconds) {
-  const seconds = Math.max(0, Math.ceil(milliseconds / 1000))
-  if (!seconds) return 'الآن'
-  const days = Math.floor(seconds / 86400)
-  const hours = Math.floor(seconds / 3600) % 24
-  const minutes = Math.floor(seconds / 60) % 60
-  const clock = [hours, minutes, seconds % 60].map(value => String(value).padStart(2, '0')).join(':')
-  return days ? `${days} ي · ${clock}` : clock
+export function reminderLabel(occurrence, due, today, now) {
+  const days = daysBetween(today, occurrence)
+  if (days <= 0) return 'اليوم'
+  if (days === 1) return 'غدًا'
+  const label = durationUnit(days, 'يوم', 'يومان', 'أيام')
+  const remainingHours = Math.floor((due - now) / 3_600_000)
+  const hours = remainingHours - days * 24
+  return hours > 0 && hours < 24 ? `${label} و${durationUnit(hours, 'ساعة', 'ساعتان', 'ساعات')}` : label
 }

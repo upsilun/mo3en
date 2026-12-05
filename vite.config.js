@@ -1,4 +1,5 @@
 import { defineConfig, loadEnv } from 'vite'
+import { resolve } from 'node:path'
 
 export default defineConfig(({ command, mode }) => {
   const required = ['API_KEY', 'AUTH_DOMAIN', 'PROJECT_ID', 'APP_ID'].map(key => `VITE_FIREBASE_${key}`)
@@ -9,6 +10,11 @@ export default defineConfig(({ command, mode }) => {
   }
   return {
     base: './',
+    build: {
+      rollupOptions: {
+        input: { home: resolve(import.meta.dirname, 'index.html'), app: resolve(import.meta.dirname, 'app.html') }
+      }
+    },
     server: {
       watch: { ignored: ['**/release/**', '**/.firebase-local/**'] },
       proxy: {

@@ -29,7 +29,7 @@ function reminderFields(item, start) {
   const types = type && !reminderTypes.includes(type) ? [...reminderTypes, type] : reminderTypes
   return `<div class="form-row">
     <label>نوع التقويم<select name="calendar">${filterOptions({ gregorian: 'ميلادي', hijri: 'هجري · أم القرى' }, hijri ? 'hijri' : 'gregorian')}</select></label>
-    <div class="gregorian-field">${dateField('start', 'تاريخ التذكير', start, true)}</div>
+    <div class="gregorian-field">${dateField('start', 'تاريخ التذكير', start)}</div>
     <label class="hijri-field" hidden>تاريخ التذكير بالهجري<input name="hijri" dir="ltr" placeholder="1448-06-24" value="${e(toHijri(start))}" inputmode="numeric"></label>
   </div>
   <p class="form-note date-equivalent" aria-live="polite"></p>
@@ -157,7 +157,7 @@ function taskDates(fields) {
   return { start, end }
 }
 
-export function itemValue(form, old) {
+export function itemValue(form, old, today) {
   const fields = form.elements
   const title = fields.title.value.trim()
   if (!title) throw new Error('اكتب عنوانًا أولًا.')
@@ -170,7 +170,8 @@ export function itemValue(form, old) {
     return value
   }
   const calendar = fields.calendar.value
-  const start = calendar === 'hijri' ? hijriInput(fields.hijri.value) : fields.start.value
+  const input = (calendar === 'hijri' ? fields.hijri.value : fields.start.value).trim()
+  const start = input ? (calendar === 'hijri' ? hijriInput(input) : input) : today
   if (!start) throw new Error('أدخل تاريخًا هجريًا صالحًا بصيغة سنة-شهر-يوم.')
   return { ...shared, kind: 'reminders', start, calendar, time: fields.time.value, type: fields.type.value.trim() }
 }

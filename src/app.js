@@ -7,14 +7,14 @@ import afternoonArt from './afternoon.webp'
 import nightArt from './night.webp'
 import { asDate, clockParts, countdown, dateKey, formatTime, gregorian, hijriLabel } from './dates.js'
 import { pendingAlerts } from './alerts.js'
-import { reminderCountdown } from './reminders.js'
+import { reminderLabel } from './reminders.js'
 import { requestSystemNotifications, sendSystemNotification } from './notifications.js'
 import { calendarMarkup, panelMarkup } from './board.js'
 import { actionRow, categoryFormMarkup, checkField, enhanceItemForm, errorField, itemFormMarkup, itemValue } from './forms.js'
 import { config, preferences, readLocal, useEmulators } from './storage.js'
 import { cloudStorageBackend } from './firebase.js'
 import { cities, clockPhase, currentCity, getPrayers, getWeather, nextPrayer } from './sky.js'
-import { colors, escaped as e, hydrateIcons, icon } from './ui.js'
+import { categoryColor, colors, escaped as e, hydrateIcons, icon } from './ui.js'
 
 const $ = selector => document.querySelector(selector)
 const dialog = $('#dialog')
@@ -190,19 +190,21 @@ async function refreshSky() {
   if (job === skyJob && state.user) tick()
 }
 
-function updateReminderTimers(now) {
+function updateReminderTimers(now, today) {
   if (!state.user || state.tab !== 'reminders') return
   for (const entry of stage.querySelectorAll('[data-due]')) {
     const due = Number(entry.dataset.due)
-    const timer = entry.querySelector('[data-countdown]')
-    const starts = timer ? Number(timer.dataset.countdown) : null
-    if (due < now || (starts !== null && starts !== due && starts <= now)) {
+    if (due < now) {
       const focused = stage.contains(document.activeElement) && document.activeElement.dataset.id
       renderPanel()
       if (focused) stage.querySelector(`[data-action="edit"][data-id="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true })
       return
     }
-    if (timer) timer.textContent = reminderCountdown(starts - now)
+    if (today) {
+      const label = entry.querySelector('.item-timing')
+      const value = reminderLabel(entry.dataset.day, due, today, now)
+      if (label.textContent !== value) label.textContent = value
+    }
   }
 }
 
@@ -218,7 +220,7 @@ function tick() {
     renderCalendar()
     renderPanel()
   }
-  updateReminderTimers(now)
+  updateReminderTimers(now, today)
   if (Math.floor(now.getTime() / 60_000) !== lastMinute) {
     lastMinute = Math.floor(now.getTime() / 60_000)
     void checkAlerts(now)
@@ -442,7 +444,7 @@ async function submit(form) {
   switch (kind) {
     case 'reminder':
     case 'task': {
-      const value = itemValue(form, current)
+      const value = itemValue(form, current, dateKey(new Date(), state.timeZone))
       if (id) await backend.updateItem(id, value)
       else await backend.put('items', crypto.randomUUID(), value)
       toast(kind === 'task' ? 'تم حفظ المهمة' : 'تم حفظ التذكير')
@@ -452,7 +454,8 @@ async function submit(form) {
       const title = fields.title.value.trim()
       if (!title) throw new Error('اكتب اسم التصنيف أولًا.')
       if (state.categories.some(category => category.title === title)) throw new Error('هذا التصنيف موجود بالفعل.')
-      const unused = colors.filter(color => !state.categories.some(category => category.color === color))
+      const used = new Set(state.categories.map(categoryColor))
+      const unused = colors.filter(color => !used.has(color))
       const palette = unused.length ? unused : colors
       const id = crypto.randomUUID()
       await backend.put('categories', id, { title, color: palette[Math.floor(Math.random() * palette.length)] })

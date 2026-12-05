@@ -5,7 +5,7 @@ const { pathToFileURL } = require('node:url')
 const { createPortableUpdater, portableExecutable } = require('./updates.cjs')
 
 const local = !app.isPackaged && process.argv.includes('--local')
-const start = new URL(local ? 'http://127.0.0.1:5173/' : 'mo3en://dashboard/')
+const start = new URL(local ? 'http://127.0.0.1:5173/app.html' : 'mo3en://dashboard/app.html')
 const appIcon = join(__dirname, 'icon.png')
 const dist = join(__dirname, '..', 'dist')
 let window
@@ -55,7 +55,7 @@ function serveApp(request) {
   if (!ownOrigin(request.url) || request.method !== 'GET') return new Response(null, { status: 403 })
   try {
     const pathname = decodeURIComponent(new URL(request.url).pathname)
-    const target = resolve(dist, `.${pathname === '/' ? '/index.html' : pathname}`)
+    const target = resolve(dist, `.${pathname === '/' ? '/app.html' : pathname}`)
     const inside = relative(dist, target)
     if (!inside || inside.startsWith('..') || isAbsolute(inside)) return new Response(null, { status: 403 })
     return net.fetch(pathToFileURL(target).href)

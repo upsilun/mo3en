@@ -174,7 +174,7 @@ h1 { font-size: clamp(2.1rem, 6.5vw, 4.45rem); line-height: 1.08; letter-spacing
 .item-timing { display: block; font-size: clamp(1.14rem, 3.4vw, 1.44rem); font-weight: 690; line-height: 1.28; font-variant-numeric: tabular-nums; }
 .item-day { display: block; font-size: .84rem; color: var(--muted); margin-top: 3px; }
 .entry[data-emphasis="next"] { min-height: 145px; border-color: color-mix(in srgb, var(--ink) 23%, var(--hairline)); box-shadow: var(--shadow); }
-.entry.category-outline { border-color: color-mix(in srgb, var(--category) 56%, var(--hairline)); }
+.entry.category-outline { border-color: color-mix(in srgb, var(--category) 81%, var(--muted)); }
 .entry[data-emphasis="next"] .item-title { font-size: 1.28rem; }
 .entry[data-emphasis="next"] .item-timing { font-size: clamp(1.35rem, 4.3vw, 1.95rem); }
 .entry[data-emphasis="recent"] { width: 83%; min-height: 71px; padding-block: 9px; opacity: .68; }

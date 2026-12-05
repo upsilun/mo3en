@@ -73,18 +73,18 @@ export function toHijri(key) {
 export function formatTime(date, hour24, timeZone) {
   return new Intl.DateTimeFormat(arabicLocale, { timeZone, hour: 'numeric', minute: '2-digit', hourCycle: hour24 ? 'h23' : 'h12' }).format(date)
 }
+export function durationUnit(number, one, two, few) {
+  if (number === 1) return one
+  if (number === 2) return two
+  return `${number} ${number >= 3 && number <= 10 ? few : one}`
+}
 export function countdown(milliseconds) {
   const minutes = Math.max(0, Math.ceil(milliseconds / 60_000))
   const days = Math.floor(minutes / 1440)
   const hours = Math.floor((minutes % 1440) / 60)
-  const suffix = (number, one, two, few) => {
-    if (number === 1) return one
-    if (number === 2) return two
-    return `${number} ${number >= 3 && number <= 10 ? few : one}`
-  }
-  if (days) return [suffix(days, 'يوم', 'يومان', 'أيام'), hours && suffix(hours, 'ساعة', 'ساعتان', 'ساعات')].filter(Boolean).join(' و')
-  if (hours) return [suffix(hours, 'ساعة', 'ساعتان', 'ساعات'), minutes % 60 && `${minutes % 60} د`].filter(Boolean).join(' و')
-  return minutes ? suffix(minutes, 'دقيقة', 'دقيقتان', 'دقائق') : 'الآن'
+  if (days) return [durationUnit(days, 'يوم', 'يومان', 'أيام'), hours && durationUnit(hours, 'ساعة', 'ساعتان', 'ساعات')].filter(Boolean).join(' و')
+  if (hours) return [durationUnit(hours, 'ساعة', 'ساعتان', 'ساعات'), minutes % 60 && `${minutes % 60} د`].filter(Boolean).join(' و')
+  return minutes ? durationUnit(minutes, 'دقيقة', 'دقيقتان', 'دقائق') : 'الآن'
 }
 export function taskDue(task, key) {
   if (key < task.start || (task.end && key > task.end)) return false

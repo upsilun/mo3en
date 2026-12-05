@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { adjacentOccurrence, countdown, fromHijri, taskOccurrence, toHijri } from '../src/dates.js'
 import { clockPhase, nextPrayer, prayerTimes } from '../src/sky.js'
 import { pendingAlerts } from '../src/alerts.js'
-import { reminderCountdown, reminderRows } from '../src/reminders.js'
+import { reminderLabel, reminderRows } from '../src/reminders.js'
 
 test('أم القرى يعود إلى نفس التاريخ الميلادي ويرفض الأيام غير الموجودة', () => {
   for (const date of ['2024-02-29', '2026-12-04', '2030-01-01']) {
@@ -30,7 +30,7 @@ test('يعرض آخر تذكيرين فائتين ثم يبرز أقرب تذك�
   assert.deepEqual(reminderRows(records, { ...state, archive: true }, now).map(row => row.item.id), ['recent', 'yesterday', 'old'])
 })
 
-test('ترجيح النوع يعمل عند تساوي الموعد والعدّاد يتغيّر بالثانية', () => {
+test('ترجيح النوع يعمل عند تساوي الموعد، وتُحسب حالة الفوات من الوقت الفعلي', () => {
   const reminders = [
     { id: 'meeting', start: '2026-12-04', time: '10:00', type: 'اجتماع' },
     { id: 'test', start: '2026-12-04', time: '10:00', type: 'اختبار' },
@@ -40,10 +40,27 @@ test('ترجيح النوع يعمل عند تساوي الموعد والعدّ
   const now = new Date('2026-12-04T09:58:59+03:00')
   const rows = reminderRows(reminders, state, now)
   assert.deepEqual(rows.map(row => row.item.id), ['earlier', 'test', 'meeting'])
-  assert.equal(reminderCountdown(rows[0].due - now), '00:00:01')
-  assert.equal(reminderCountdown(rows[0].due - Number(now) - 1000), 'الآن')
+  assert.equal(reminderLabel(rows[0].occurrence, rows[0].due, '2026-12-04', now), 'اليوم')
+  assert.equal(reminderRows(reminders, state, Number(now) + 1000)[0].status, 'open')
   assert.equal(reminderRows(reminders, state, Number(now) + 2000)[0].status, 'late')
-  assert.equal(reminderCountdown(86_400_000 + 3_661_000), '1 ي · 01:01:01')
+})
+
+test('تذكيرات التاريخ نفسه تعرض نفس عدد الأيام ويبقى التذكير بلا ساعة حتى منتصف الليل', () => {
+  const state = { timeZone: 'Asia/Riyadh', preferences: { smart: false } }
+  const reminders = [
+    { id: 'all-day', start: '2026-12-07', time: '' },
+    { id: 'timed', start: '2026-12-07', time: '21:00' }
+  ]
+  const now = new Date('2026-12-05T04:48:15+03:00')
+  const rows = reminderRows(reminders, state, now)
+  assert.deepEqual(rows.map(row => row.item.id), ['timed', 'all-day'])
+  assert.deepEqual(rows.map(row => reminderLabel(row.occurrence, row.due, '2026-12-05', now)), ['يومان و16 ساعة', 'يومان و19 ساعة'])
+  assert.equal(reminderLabel(rows[1].occurrence, rows[1].due, '2026-12-06', now), 'غدًا')
+  const end = new Date('2026-12-07T23:59:59.999+03:00')
+  assert.equal(rows[1].due, Number(end))
+  assert.equal(reminderLabel(rows[1].occurrence, rows[1].due, '2026-12-07', end), 'اليوم')
+  assert.equal(reminderRows(reminders, state, end).find(row => row.item.id === 'all-day').status, 'open')
+  assert.equal(reminderRows(reminders, state, Number(end) + 1).find(row => row.item.id === 'all-day').status, 'late')
 })
 
 test('التكرار الشهري في يوم ٣١ ينتهي عند آخر يوم في الشهر الأقصر', () => {

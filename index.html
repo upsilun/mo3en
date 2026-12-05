@@ -3,67 +3,54 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="معين، لوحة عربية لتنظيم يومك ومتابعة تذكيراتك ومهامك." />
-    <meta name="theme-color" content="#f6f6f8" />
+    <meta name="description" content="معين تطبيق عربي مجاني للتذكيرات والمهام والتقويم ومواقيت الصلاة، متاح على الويب وويندوز." />
+    <meta name="theme-color" content="#151518" />
+    <link rel="canonical" href="https://mo3en.app/" />
     <link rel="icon" type="image/png" href="/desktop/icon.png" />
-    <title>معين | لوحة اليوم</title>
+    <title>معين | كل يوم في مكان واحد</title>
   </head>
   <body>
-    <div id="window-bar" class="window-bar" hidden>
-      <span>معين</span>
-      <div class="window-controls">
-        <button type="button" data-action="window-control" data-control="minimize" aria-label="تصغير النافذة" title="تصغير النافذة"><i data-icon="minus"></i></button>
-        <button type="button" data-action="display-mode" data-mode="workarea" aria-label="تكبير النافذة" title="تكبير النافذة"><i data-icon="square"></i></button>
-        <button type="button" data-action="window-control" data-control="close" aria-label="إغلاق النافذة" title="إغلاق النافذة"><i data-icon="x"></i></button>
-      </div>
-    </div>
-    <main class="shell signed-out">
-      <section class="overview" id="overview" aria-label="لوحة اليوم">
-        <div class="identity">
-          <a class="brand" href="./" aria-label="معين"><span class="brand-icon" data-icon="asterisk"></span><span>معين<span class="brand-period">.</span></span></a>
-          <h1 id="board-title" hidden>لوحة اليوم</h1>
-        <div class="toolbar">
-          <button class="icon-button theme-button" id="theme" type="button" aria-label="تبديل المظهر" title="تبديل المظهر" hidden><i data-icon="moon"></i></button>
-          <button class="icon-button" id="settings" type="button" aria-label="الإعدادات" title="الإعدادات" hidden><i data-icon="settings-2"></i></button>
-          <details id="display-menu" class="display-menu" hidden>
-            <summary class="icon-button" aria-label="خيارات العرض" title="خيارات العرض"><i data-icon="maximize"></i></summary>
-            <div id="display-options" class="display-options" role="group" aria-label="أوضاع العرض"></div>
-          </details>
-          <button class="button primary account-button" id="account" type="button" aria-label="تسجيل الدخول"><i data-icon="user-round"></i><span>تسجيل الدخول</span></button>
-          <button class="button" id="signup" type="button" data-action="signup">إنشاء حساب</button>
+    <header class="site-header page-width">
+      <a class="wordmark" href="./"><img src="/desktop/icon.png" width="38" height="38" alt="" /> معين</a>
+      <a class="link" href="./app.html">افتح لوحة اليوم <span aria-hidden="true">↖</span></a>
+    </header>
+    <main>
+      <section class="hero page-width" aria-labelledby="welcome">
+        <div class="hero-copy">
+          <p class="intro">أهلًا بك في معين</p>
+          <h1 id="welcome">كل يوم<br />في مكان واحد.</h1>
+          <p class="description">رتّب مهامك، تذكّر مواعيدك، وشوف يومك كاملًا من لوحة عربية واحدة. افتحها في المتصفح أو خلّها بجانب شغلك على ويندوز.</p>
+          <div class="actions">
+            <a class="cta primary" href="./app.html">ابدأ على الويب <span aria-hidden="true">↖</span></a>
+            <a class="cta secondary" href="https://github.com/upsilun/mo3en/releases/latest">حمّل معين لويندوز <span aria-hidden="true">↓</span></a>
+          </div>
+          <p class="free">مجاني بالكامل على الويب وويندوز.</p>
         </div>
-        </div>
-        <section class="surface calendar-card" id="calendar" hidden></section>
+        <figure class="preview" aria-label="معاينة لوحة اليوم في معين">
+          <div class="preview-shell" aria-hidden="true">
+            <div class="preview-header"><span><img src="/desktop/icon.png" width="25" height="25" alt="" /> معين</span><span>لوحة اليوم</span></div>
+            <div class="preview-clock">
+              <div class="clock-location">الرياض</div>
+              <div class="clock-number" dir="ltr">08:24</div>
+              <div class="clock-prayer"><span>الصلاة القادمة</span><strong>الظهر</strong></div>
+            </div>
+            <div class="preview-tabs"><strong>التذكيرات</strong><span>المهام</span></div>
+            <div class="preview-item study"><span><strong>تسليم المشروع</strong><small>الجامعة</small></span><strong>غدًا</strong></div>
+            <div class="preview-item personal"><span><strong>لقاء الأصدقاء</strong><small>شخصي</small></span><strong>يومان و3 ساعات</strong></div>
+          </div>
+        </figure>
       </section>
-      <div class="workspace" id="workspace" hidden>
-        <section class="clock-card" aria-label="الوقت ومواقيت الصلاة">
-          <div class="clock-reveal"><div class="clock-mask"><div class="clock-display" id="clock-display">
-          <div class="clock-face" dir="ltr">
-            <div class="clock-time"><span id="clock-hours">00</span><span class="clock-colon">:</span><span id="clock-minutes">00</span></div>
-            <div class="clock-meta" dir="rtl"><span id="clock-period"></span><button type="button" id="clock-city" class="text-button" data-action="location"></button></div>
-          </div>
-          <div class="clock-copy">
-            <p id="clock-hijri"></p>
-            <p id="clock-gregorian"></p>
-          </div>
-          </div></div></div>
-          <div class="prayer-strip">
-            <div id="prayer-current" class="prayer-current"></div>
-            <button class="text-button" type="button" data-action="prayer-schedule" aria-expanded="false" aria-controls="prayer-schedule">عرض الكل</button>
-          </div>
-          <div class="prayer-reveal"><div class="prayer-schedule" id="prayer-schedule" inert></div></div>
-        </section>
-        <section class="agenda" aria-label="المهام والتذكيرات">
-          <div class="section-switch" role="tablist" aria-label="المهام والتذكيرات">
-            <button type="button" id="tab-reminders" role="tab" aria-controls="panel-stage" data-tab="reminders" aria-selected="true">التذكيرات</button>
-            <button type="button" id="tab-tasks" role="tab" aria-controls="panel-stage" data-tab="tasks" aria-selected="false" tabindex="-1">المهام</button>
-          </div>
-          <div class="panel-stage" id="panel-stage" role="tabpanel" tabindex="0" aria-labelledby="tab-reminders"></div>
-        </section>
-      </div>
+      <section class="details page-width" aria-labelledby="details-title">
+        <h2 id="details-title">ما الذي تقدر تسويه في معين؟</h2>
+        <div class="features">
+          <article><h3>تذكيراتك بحسب الموعد</h3><p>أضف موعدًا بالهجري أو الميلادي، واستخدم تصنيفاتك الخاصة. تظهر تذكيرات اليوم والغد بوضوح، وتوصلك إشعارات اليوم والغد تلقائيًا عند تفعيل إذن الإشعارات وترك معين مفتوحًا.</p></article>
+          <article><h3>مهام تناسب جدولك</h3><p>خطّط ليوم أو أسبوع أو شهر، أو اختر فترة خاصة. كرّر المهام التي تتكرر في عادتك، وعلّم ما أنجزته. يجمع التقويم مهامك وتذكيراتك في مكان واحد.</p></article>
+          <article><h3>الوقت والصلاة والطقس</h3><p>شاهد الساعة والتاريخين الهجري والميلادي، وتابع الأذان والإقامة التقريبية والطقس حسب مدينتك. تتغيّر خلفية الساعة مع أوقات اليوم.</p></article>
+          <article><h3>نفس حسابك على كل شاشة</h3><p>تزامن مهامك وتذكيراتك بحساب واحد. افتح نفس اللوحة في المتصفح أو ويندوز، واختر في تطبيق ويندوز الشاشة الثانية أو التشغيل مع الجهاز.</p></article>
+        </div>
+      </section>
     </main>
-    <dialog id="dialog"><div class="dialog-body" id="dialog-body"></div></dialog>
-    <div id="toast" popover="manual" role="status" aria-live="polite"></div>
-    <script type="module" src="/src/app.js"></script>
+    <footer class="page-width site-footer"><span>معين</span><a class="link" href="https://github.com/upsilun/mo3en">المشروع على GitHub</a></footer>
+    <script type="module" src="/src/landing.js"></script>
   </body>
 </html>
