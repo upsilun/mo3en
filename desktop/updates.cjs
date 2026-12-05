@@ -148,4 +148,4 @@ function portableExecutable(path) {
   return process.platform === 'win32' && process.arch === 'x64' && typeof path === 'string' && isAbsolute(path) && /\.exe$/i.test(path)
 }
 
-module.exports = { createPortableUpdater, getReleaseAsset, portableExecutable, verifyFile }
+module.exports = { createPortableUpdater, getReleaseAsset, newerVersion, portableExecutable, verifyFile }

@@ -2,7 +2,8 @@ const { app, BrowserWindow, Menu, Tray, protocol, net, session, dialog, screen, 
 const { readFileSync, writeFileSync, renameSync } = require('node:fs')
 const { join, relative, resolve, isAbsolute } = require('node:path')
 const { pathToFileURL } = require('node:url')
-const { createPortableUpdater, portableExecutable } = require('./updates.cjs')
+const { setTimeout: delay } = require('node:timers/promises')
+const { createPortableUpdater, newerVersion, portableExecutable } = require('./updates.cjs')
 
 const local = !app.isPackaged && process.argv.includes('--local')
 const bundled = new URL('mo3en://dashboard/app.html')
@@ -272,28 +273,88 @@ function createTray() {
 
 if (local) app.setPath('userData', join(app.getPath('appData'), 'Mo3en-local'))
 
-if (!app.requestSingleInstanceLock()) {
-  app.quit()
-} else {
+const version = app.getVersion()
+const instanceFile = canStart ? join(app.getPath('userData'), 'running-version.json') : null
+const instanceData = canStart ? { version } : {}
+
+function activeVersion() {
+  try {
+    const running = JSON.parse(readFileSync(instanceFile, 'utf8'))
+    if (!Number.isInteger(running.pid) || running.pid < 1 || typeof running.version !== 'string') return null
+    process.kill(running.pid, 0)
+    return running.version
+  } catch {
+    return null
+  }
+}
+
+async function openPortableVersion() {
+  if (app.requestSingleInstanceLock(instanceData)) return true
+  if (!canStart) return false
+  const running = activeVersion()
+  if (running && !newerVersion(version, running)) return false
+
+  // A version with handoff support can quit after it receives the newer version.
+  for (let attempt = 0; attempt < 12; attempt++) {
+    await delay(150)
+    if (app.requestSingleInstanceLock(instanceData)) return true
+  }
+
+  await app.whenReady()
+  // Older releases only bring their existing window forward. Wait for the user to close it.
+  while (true) {
+    const result = await dialog.showMessageBox({
+      type: 'info',
+      title: `تشغيل معين ${version}`,
+      message: 'هناك نسخة من معين تعمل في الخلفية.',
+      detail: 'أنهِ النسخة المفتوحة من أيقونة معين بجانب ساعة ويندوز، ثم اضغط «فتح الإصدار الجديد».',
+      buttons: ['فتح الإصدار الجديد', 'إلغاء'],
+      defaultId: 0,
+      cancelId: 1
+    })
+    if (result.response !== 0) return false
+    if (app.requestSingleInstanceLock(instanceData)) return true
+  }
+}
+
+async function startApplication() {
+  if (!await openPortableVersion()) {
+    app.quit()
+    return
+  }
   app.setName('معين')
   app.setAppUserModelId('app.mo3en.planner')
   app.on('before-quit', () => { quitting = true })
-  app.on('second-instance', () => { if (window) showWindow() })
-  app.whenReady().then(async () => {
-    const updater = app.isPackaged && portableExecutable(process.env.PORTABLE_EXECUTABLE_FILE)
-      ? createPortableUpdater({ appData: app.getPath('userData'), executable: loginPath, version: app.getVersion() })
-      : null
-    if (await updater?.applyPending()) {
+  app.on('second-instance', (_event, _argv, _directory, data) => {
+    if (canStart && typeof data?.version === 'string' && newerVersion(data.version, version)) {
       app.quit()
-      return
-    }
-    windowSettings = readWindowSettings()
-    protocol.handle('mo3en', serveApp)
-    protectSession()
-    installBridge()
-    createWindow()
-    createTray()
-    screen.on('display-added', () => { if (windowSettings.secondary) applyWindowSettings(true) })
-    void updater?.check()
+    } else if (window) showWindow()
   })
+  await app.whenReady()
+  if (quitting) return
+  if (instanceFile) {
+    try { writeJson(instanceFile, { version, pid: process.pid }) }
+    catch (error) { console.warn('Unable to record the running version', error) }
+  }
+  const updater = app.isPackaged && portableExecutable(process.env.PORTABLE_EXECUTABLE_FILE)
+    ? createPortableUpdater({ appData: app.getPath('userData'), executable: loginPath, version })
+    : null
+  if (await updater?.applyPending()) {
+    app.quit()
+    return
+  }
+  if (quitting) return
+  windowSettings = readWindowSettings()
+  protocol.handle('mo3en', serveApp)
+  protectSession()
+  installBridge()
+  createWindow()
+  createTray()
+  screen.on('display-added', () => { if (windowSettings.secondary) applyWindowSettings(true) })
+  void updater?.check()
 }
+
+void startApplication().catch(error => {
+  dialog.showErrorBox('تعذّر فتح معين', error.message)
+  app.quit()
+})
