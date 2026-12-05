@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app'
 import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, connectAuthEmulator, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from 'firebase/auth'
-import { getFirestore, connectFirestoreEmulator, collection, doc, onSnapshot, setDoc, deleteDoc, updateDoc, FieldPath, deleteField } from 'firebase/firestore'
+import { getFirestore, connectFirestoreEmulator, collection, doc, getDocFromServer, onSnapshot, setDoc, deleteDoc, updateDoc, FieldPath, deleteField } from 'firebase/firestore'
 import { config, preferences, useEmulators } from './storage.js'
 
 export function cloudStorageBackend(update, onError) {
@@ -17,11 +17,16 @@ export function cloudStorageBackend(update, onError) {
     for (const stop of cleanup) stop()
     cleanup = []
     if (!user) {
-      update({ items: [], categories: [], preferences, user: null })
+      update({ items: [], categories: [], preferences, recurrenceReady: false, user: null })
       return
     }
-    const state = { items: [], categories: [], preferences, user }
+    const state = { items: [], categories: [], preferences, recurrenceReady: false, user }
     update({ ...state })
+    getDocFromServer(doc(groupRef(user.uid, 'features'), 'recurrence')).then(() => {
+      if (auth.currentUser?.uid !== user.uid) return
+      state.recurrenceReady = true
+      update({ ...state })
+    }).catch(() => {})
     for (const group of ['items', 'categories']) {
       cleanup.push(onSnapshot(groupRef(user.uid, group), snapshot => {
         state[group] = snapshot.docs.map(record => ({ ...record.data(), id: record.id }))

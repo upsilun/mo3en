@@ -1,16 +1,45 @@
-import { addDays, atTime, daysBetween, durationUnit } from './dates.js'
+import { addDays, adjacentOccurrence, atTime, dateKey, daysBetween, durationUnit, isRepeating, repeatCount, repeatOccurs } from './dates.js'
 
 const priorityHours = { 'اختبار': 20, 'واجب': 12, 'اجتماع': 6 }
 export const reminderPageSize = 5
 
+export const reminderOccurs = (item, date) => isRepeating(item) ? repeatOccurs(item, date) : item.start === date
+
+function dueAt(item, date, timeZone) {
+  return item.time
+    ? atTime(date, item.time, timeZone).getTime()
+    : atTime(addDays(date, 1), '00:00', timeZone).getTime() - 1
+}
+
 export function reminderRows(records, state, now) {
   const { selected, pastLimit = 1, timeZone, preferences } = state
-  const rows = records.filter(item => !selected || item.start === selected).map(item => {
-    const due = item.time
-      ? atTime(item.start, item.time, timeZone).getTime()
-      : atTime(addDays(item.start, 1), '00:00', timeZone).getTime() - 1
-    return { item, due, occurrence: item.start, status: due < now ? 'late' : 'open' }
-  })
+  const today = dateKey(new Date(now), timeZone)
+  const rows = []
+  let pastTotal = 0
+  const add = (item, occurrence) => {
+    const due = dueAt(item, occurrence, timeZone)
+    rows.push({ item, due, occurrence, status: due < now ? 'late' : 'open' })
+  }
+  for (const item of records) {
+    if (selected || !isRepeating(item)) {
+      const occurrence = selected || item.start
+      if (!reminderOccurs(item, occurrence)) continue
+      add(item, occurrence)
+      if (rows.at(-1).status === 'late') pastTotal++
+      continue
+    }
+    const firstOpenDay = dueAt(item, today, timeZone) < now ? addDays(today, 1) : today
+    const pastCount = repeatCount(item, addDays(firstOpenDay, -1))
+    pastTotal += pastCount
+    let cursor = firstOpenDay
+    for (let index = 0; index < Math.min(pastCount, pastLimit); index++) {
+      cursor = adjacentOccurrence(item, cursor, -1)
+      if (!cursor) break
+      add(item, cursor)
+    }
+    const next = adjacentOccurrence(item, firstOpenDay, 1)
+    if (next) add(item, next)
+  }
   const missed = rows.filter(row => row.status === 'late').sort((a, b) => b.due - a.due)
   const upcoming = rows.filter(row => row.status === 'open').sort((a, b) =>
     a.due - b.due ||
@@ -19,7 +48,7 @@ export function reminderRows(records, state, now) {
   const nextDay = upcoming[0]?.occurrence
   return {
     past: missed.slice(0, pastLimit).reverse(),
-    remaining: Math.max(0, missed.length - pastLimit),
+    remaining: Math.max(0, pastTotal - pastLimit),
     upcoming: upcoming.map(row => row.occurrence === nextDay ? { ...row, emphasis: 'next' } : row)
   }
 }

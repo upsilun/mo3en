@@ -1,4 +1,5 @@
 import { addDays, atTime, dateKey, taskOccurrence } from './dates.js'
+import { reminderOccurs } from './reminders.js'
 
 export function pendingAlerts(items, now, timeZone, preferences) {
   const today = dateKey(now, timeZone)
@@ -12,7 +13,7 @@ export function pendingAlerts(items, now, timeZone, preferences) {
     const task = item.kind === 'tasks'
     const occurs = day => task
       ? taskOccurrence(item, day) === day && !item.completed?.[day]
-      : item.start === day
+      : reminderOccurs(item, day)
     if (now >= morning && occurs(tomorrow)) add(item, tomorrow, 'tomorrow')
     if (!occurs(today)) continue
     const due = item.time ? atTime(today, item.time, timeZone) : morning

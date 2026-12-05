@@ -87,14 +87,49 @@ export function countdown(milliseconds) {
   return minutes ? durationUnit(minutes, 'دقيقة', 'دقيقتان', 'دقائق') : 'الآن'
 }
 export function taskDue(task, key) {
-  if (key < task.start || (task.end && key > task.end)) return false
-  if (task.repeat === 'daily') return true
-  if (task.repeat === 'weekly') return daysBetween(task.start, key) % 7 === 0
-  if (task.repeat === 'monthly') {
-    const dueDay = Math.min(Number(task.start.slice(8)), Number(monthEnd(key).slice(8)))
-    return Number(key.slice(8)) === dueDay
-  }
+  return isRepeating(task) ? repeatOccurs(task, key) : key >= task.start && (!task.end || key <= task.end)
+}
+export const isRepeating = item => ['daily', 'weekly', 'monthly'].includes(item.repeat)
+
+function repeatWindow(item, through = '') {
+  const start = item.repeatStart && item.repeatStart > item.start ? item.repeatStart : item.start
+  const end = [item.end, item.repeatEnd, through].filter(Boolean).sort()[0]
+  return { start, end }
+}
+
+function weeklyDays(item) {
+  return item.repeatDays?.length ? item.repeatDays : [asDate(item.repeatStart || item.start).getDay()]
+}
+
+function monthlyDate(item, key) {
+  const day = item.repeatDate || Number((item.repeatStart || item.start).slice(8))
+  return key.slice(0, 8) + pad(Math.min(day, Number(monthEnd(key).slice(8))))
+}
+
+export function repeatOccurs(item, key) {
+  const { start, end } = repeatWindow(item)
+  if (key < start || (end && key > end)) return false
+  if (item.repeat === 'weekly') return weeklyDays(item).includes(asDate(key).getDay())
+  if (item.repeat === 'monthly') return key === monthlyDate(item, key)
   return true
+}
+
+export function repeatCount(item, through) {
+  const { start, end } = repeatWindow(item, through)
+  if (end < start) return 0
+  const days = daysBetween(start, end) + 1
+  if (item.repeat === 'weekly') {
+    const firstWeekday = asDate(start).getDay()
+    return weeklyDays(item).reduce((count, day) => {
+      const offset = (day - firstWeekday + 7) % 7
+      return count + Math.max(0, Math.ceil((days - offset) / 7))
+    }, 0)
+  }
+  if (item.repeat === 'monthly') {
+    const months = (Number(end.slice(0, 4)) - Number(start.slice(0, 4))) * 12 + Number(end.slice(5, 7)) - Number(start.slice(5, 7)) + 1
+    return Math.max(0, months - Number(monthlyDate(item, start) < start) - Number(monthlyDate(item, end) > end))
+  }
+  return days
 }
 export function taskOccurrence(task, key) {
   if (!taskDue(task, key)) return null
@@ -107,16 +142,17 @@ export function activeTaskRows(items, today) {
   }).sort((a, b) => a.occurrence.localeCompare(b.occurrence) || a.item.title.localeCompare(b.item.title, 'ar'))
 }
 export function adjacentOccurrence(task, day, direction) {
-  if (task.repeat === 'once') {
+  if (!isRepeating(task)) {
     const due = task.end || task.start
     return (direction < 0 ? due < day : due >= day) ? due : null
   }
+  const { start, end } = repeatWindow(task)
   let date = direction < 0 ? addDays(day, -1) : day
-  if (direction < 0 && task.end && date > task.end) date = task.end
-  if (direction > 0 && date < task.start) date = task.start
+  if (direction < 0 && end && date > end) date = end
+  if (direction > 0 && date < start) date = start
   for (let offset = 0; offset < 32; offset += 1) {
-    if (date < task.start || (task.end && date > task.end)) return null
-    if (taskDue(task, date)) return date
+    if (date < start || (end && date > end)) return null
+    if (repeatOccurs(task, date)) return date
     date = addDays(date, direction)
   }
   return null

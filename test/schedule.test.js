@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { activeTaskRows, adjacentOccurrence, countdown, fromHijri, taskOccurrence, toHijri } from '../src/dates.js'
+import { activeTaskRows, adjacentOccurrence, countdown, fromHijri, repeatCount, taskOccurrence, toHijri } from '../src/dates.js'
 import { clockPhase, nextPrayer, prayerTimes } from '../src/sky.js'
 import { pendingAlerts } from '../src/alerts.js'
-import { reminderLabel, reminderPageSize, reminderRows } from '../src/reminders.js'
+import { reminderLabel, reminderOccurs, reminderPageSize, reminderRows } from '../src/reminders.js'
 
 test('أم القرى يعود إلى نفس التاريخ الميلادي ويرفض الأيام غير الموجودة', () => {
   for (const date of ['2024-02-29', '2026-12-04', '2030-01-01']) {
@@ -131,6 +131,31 @@ test('التكرار الأسبوعي يراعي حدود النطاق ويحا�
   assert.equal(adjacentOccurrence(task, '2026-12-07', 1), '2026-12-11')
   assert.equal(adjacentOccurrence(task, '2026-12-07', -1), '2026-12-04')
   assert.equal(taskOccurrence(task, '2026-12-25'), null)
+})
+
+test('يشترك التذكير والمهمة في أيام الأسبوع وحدود التكرار', () => {
+  const series = { id: 'weekly', start: '2026-12-01', repeat: 'weekly', repeatDays: [1, 4], repeatStart: '2026-12-04', repeatEnd: '2026-12-14', time: '10:00' }
+  assert.equal(reminderOccurs(series, '2026-12-03'), false)
+  assert.equal(taskOccurrence(series, '2026-12-07'), '2026-12-07')
+  assert.equal(reminderOccurs(series, '2026-12-10'), true)
+  assert.equal(taskOccurrence(series, '2026-12-14'), '2026-12-14')
+  assert.equal(adjacentOccurrence(series, '2026-12-15', 1), null)
+  assert.equal(repeatCount(series, '2026-12-31'), 3)
+  const now = new Date('2026-12-10T10:01:00+03:00')
+  const state = { timeZone: 'Asia/Riyadh', preferences: { smart: false } }
+  const result = reminderRows([series], state, now)
+  assert.deepEqual(result.past.map(row => row.occurrence), ['2026-12-10'])
+  assert.deepEqual(result.upcoming.map(row => row.occurrence), ['2026-12-14'])
+  assert.equal(result.remaining, 1)
+  assert.deepEqual(pendingAlerts([series], new Date('2026-12-09T09:30:00+03:00'), state.timeZone, {}).map(alert => alert.id), ['weekly:2026-12-10:tomorrow'])
+})
+
+test('يوم الشهر المختار ينخفض إلى آخر يوم في فبراير وتحترم المواعيد حدودها', () => {
+  const series = { start: '2027-01-12', repeat: 'monthly', repeatDate: 31, repeatStart: '2027-02-01', repeatEnd: '2027-04-29' }
+  assert.equal(adjacentOccurrence(series, '2027-01-31', 1), '2027-02-28')
+  assert.equal(reminderOccurs(series, '2027-03-31'), true)
+  assert.equal(reminderOccurs(series, '2027-04-30'), false)
+  assert.equal(repeatCount(series, '2027-05-01'), 2)
 })
 
 test('تبقى الإقامة للصلاة نفسها من الأذان حتى حلول موعد الإقامة', () => {

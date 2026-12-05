@@ -1,6 +1,6 @@
 import { activeTaskRows, addDays, adjacentOccurrence, asDate, atTime, dateKey, gregorian, taskOccurrence, weekStart } from './dates.js'
 import { categoryColor, colorStyle, escaped as e, icon, repeatNames, typeIcon } from './ui.js'
-import { reminderLabel, reminderRows } from './reminders.js'
+import { reminderLabel, reminderOccurs, reminderRows } from './reminders.js'
 
 const weekdays = ['أحد', 'اثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت']
 const fullDate = key => gregorian(asDate(key), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
@@ -39,15 +39,20 @@ function completionButton(item, occurrence, done = false) {
   return `<button type="button" class="button task-finish" data-action="complete" data-id="${e(item.id)}" data-occurrence="${occurrence}" aria-label="${label} «${e(item.title)}»">${icon(done ? 'list-todo' : 'check')} ${label}</button>`
 }
 
-function ongoingTasksMarkup(records, today) {
+function ongoingTasksMarkup(records, categories, today) {
   const active = activeTaskRows(records, today)
   if (!active.length) return ''
   return `<section class="ongoing-tasks" aria-labelledby="ongoing-tasks-title">
     <h2 id="ongoing-tasks-title">${icon('list-todo')} مهام جارية</h2>
-    ${active.map(({ item, occurrence }) => `<article class="ongoing-task">
-      <div><h3>${e(item.title)}</h3>${occurrence > today ? `<p>حتى ${shortDate(occurrence)}</p>` : ''}</div>
+    ${active.map(({ item, occurrence }) => {
+      const category = categories.find(record => record.id === item.category)
+      return `<article class="ongoing-task${category ? ' category-outline' : ''}" ${category ? colorStyle(category) : ''}>
+      <div><h3>${e(item.title)}</h3>
+        ${category || occurrence > today ? `<p>${category ? `<span class="category-tag">${e(category.title)}</span>` : ''}${occurrence > today ? `<span>حتى ${shortDate(occurrence)}</span>` : ''}</p>` : ''}
+      </div>
       ${completionButton(item, occurrence)}
-    </article>`).join('')}
+    </article>`
+    }).join('')}
   </section>`
 }
 
@@ -70,7 +75,8 @@ function entry(row, state, now, today, dayBreak) {
     <div><h3 class="item-title">${e(item.title)}</h3>
       <div class="item-meta">${category ? `<span class="category-tag" ${colorStyle(category)}>${e(category.title)}</span>` : ''}
         <span>${task ? (status === 'late' ? 'بقيت من موعد سابق' : repeatNames[item.repeat]) : e(item.type || 'تذكير')}</span>
-        ${!task && item.time ? `<span>·</span><span>${e(state.formatTime(atTime(item.start, item.time, state.timeZone)))}</span>` : ''}
+        ${!task && item.repeat && item.repeat !== 'once' ? `<span>${repeatNames[item.repeat]}</span>` : ''}
+        ${!task && item.time ? `<span>·</span><span>${e(state.formatTime(atTime(occurrence, item.time, state.timeZone)))}</span>` : ''}
       </div>
     </div>
     <div class="item-date">
@@ -82,9 +88,15 @@ function entry(row, state, now, today, dayBreak) {
   </article>`
 }
 
+function categoryFiltered(state) {
+  const selected = state.categoryIds ?? []
+  return selected.length ? state.items.filter(item => selected.includes(item.category)) : state.items
+}
+
 export function panelMarkup(state, now) {
   const tasks = state.tab === 'tasks'
-  const records = state.items.filter(item => !state.category || item.category === state.category)
+  const selectedCategories = state.categoryIds ?? []
+  const records = categoryFiltered(state)
   const tabRecords = records.filter(item => item.kind === state.tab)
   const today = dateKey(now, state.timeZone)
   const reminders = tasks ? null : reminderRows(tabRecords, state, now)
@@ -97,8 +109,8 @@ export function panelMarkup(state, now) {
     </div>
     <div class="filters">
       <div class="chips" role="group" aria-label="تصفية حسب التصنيف">
-        <button type="button" class="chip" data-action="filter" data-id="" aria-pressed="${!state.category}">الكل</button>
-        ${state.categories.map(category => `<button type="button" class="chip" data-action="filter" data-id="${e(category.id)}" ${colorStyle(category)} ${state.category === category.id ? 'data-colored' : ''} aria-pressed="${state.category === category.id}">${e(category.title)}</button>`).join('')}
+        <button type="button" class="chip" data-action="filter" data-id="" aria-pressed="${!selectedCategories.length}">الكل</button>
+        ${state.categories.map(category => `<button type="button" class="chip" data-action="filter" data-id="${e(category.id)}" ${colorStyle(category)} ${selectedCategories.includes(category.id) ? 'data-colored' : ''} aria-pressed="${selectedCategories.includes(category.id)}">${e(category.title)}</button>`).join('')}
         <button type="button" class="chip" data-action="categories" aria-label="إدارة التصنيفات" title="إدارة التصنيفات">${icon('plus')}</button>
       </div>
       ${!tasks ? `<button type="button" class="text-button" data-action="smart" aria-pressed="${state.preferences.smart}" title="تقديم النوع الأهم عند تساوي الموعدين">${icon('sparkles')} ترجيح الأهمية</button>` : ''}
@@ -109,7 +121,7 @@ export function panelMarkup(state, now) {
         ${reminders.past.map((row, index) => entry({ ...row, emphasis: 'recent' }, state, now, today, index > 0 && reminders.past[index - 1].occurrence !== row.occurrence)).join('')}
       </div>
     </div>` : ''}
-    ${!tasks && (!state.selected || state.selected === today) ? ongoingTasksMarkup(records, today) : ''}
+    ${!tasks && (!state.selected || state.selected === today) ? ongoingTasksMarkup(records, state.categories, today) : ''}
     <div class="entries${tasks ? '' : ' reminder-entries'}">
       ${rows.map((row, index) => entry(row, state, now, today, !tasks && index > 0 && rows[index - 1].occurrence !== row.occurrence)).join('')}
     </div>
@@ -128,7 +140,7 @@ export function calendarMarkup(state, now) {
   const slots = Math.ceil((date.getDay() + last.getDate()) / 7) * 7
   const month = gregorian(date, { month: 'long', year: 'numeric' })
   const days = Array.from({ length: slots }, (_, index) => addDays(gridStart, index))
-  const records = state.items.filter(item => !state.calendarTasks || item.kind === 'tasks')
+  const records = categoryFiltered(state).filter(item => !state.calendarTasks || item.kind === 'tasks')
   return `<div class="calendar-heading"><div><h2>التقويم</h2><p class="muted">${month}</p></div>
     <div class="calendar-nav">
       <button type="button" class="icon-button" data-action="month" data-delta="-1" aria-label="الشهر السابق" title="الشهر السابق">${icon('chevron-right')}</button>
@@ -137,7 +149,7 @@ export function calendarMarkup(state, now) {
     <div class="calendar-grid" aria-label="${month}">
       ${weekdays.map(name => `<span class="weekday" aria-hidden="true">${name}</span>`).join('')}
       ${days.map(key => {
-        const items = records.filter(item => item.kind === 'reminders' ? item.start === key : taskOccurrence(item, key))
+        const items = records.filter(item => item.kind === 'reminders' ? reminderOccurs(item, key) : taskOccurrence(item, key))
         const markers = [...new Set(items.map(item => categoryColor(state.categories.find(category => category.id === item.category))))].slice(0, 3)
         const dayLabel = fullDate(key) + (items.length ? `، ${countLabel(items.length)}` : '')
         const dayStyle = key === today ? 'today' : !key.startsWith(state.month) ? 'other-month' : key < today ? 'past-day' : ''

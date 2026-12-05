@@ -3,60 +3,71 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="معين لوحة عربية مجانية تجمع مهامك وتذكيراتك وتقويمك ومواقيت الصلاة." />
-    <meta name="theme-color" content="#f4f4f0" />
+    <meta name="description" content="معين لوحة عربية مجانية للمهام والتذكيرات المتكررة والتقويم ومواقيت الصلاة." />
+    <meta name="theme-color" content="#ffffff" />
     <link rel="canonical" href="https://mo3en.app/" />
     <link rel="icon" type="image/png" href="/desktop/icon.png" />
-    <title>معين | لكل يوم، ترتيب أوضح</title>
+    <title>معين | مساحة ليومك</title>
   </head>
   <body>
     <header class="site-header page-width">
-      <a class="wordmark" href="./"><img src="/desktop/icon.png" width="36" height="36" alt="" /> معين</a>
+      <a class="wordmark" href="./"><img src="/desktop/icon.png" width="40" height="40" alt="" /> معين</a>
       <nav aria-label="أقسام الموقع"><a href="#features">المزايا</a><a href="#desktop">نسخة ويندوز</a></nav>
-      <a class="button open" href="./app.html">افتح معين <span aria-hidden="true">↖</span></a>
+      <a class="button" href="./app.html">افتح معين <span aria-hidden="true">↖</span></a>
     </header>
     <main>
-      <section class="hero page-width" aria-labelledby="welcome">
-        <h1 id="welcome">لكل يوم،<br />ترتيب أوضح.</h1>
-        <p>مهامك وتذكيراتك وتقويمك في لوحة يومية واحدة. من أول موعد إلى آخر مهمة، خذ نظرة واضحة على ما ينتظرك اليوم.</p>
-        <figure class="preview" aria-labelledby="preview-label">
-          <figcaption class="preview-header" id="preview-label"><span><img src="/desktop/icon.png" width="27" height="27" alt="" /> معين</span><span>لوحة اليوم</span></figcaption>
-          <div class="preview-grid" aria-hidden="true">
-            <div class="preview-clock">
-              <span class="clock-location">الرياض</span>
-              <strong class="clock-number" dir="ltr">08:24</strong>
-              <div class="clock-prayer"><span>الصلاة القادمة</span><strong>الظهر</strong></div>
-            </div>
-            <div class="preview-agenda">
-              <div class="preview-tabs"><strong>التذكيرات</strong><span>المهام</span></div>
-              <div class="preview-item past"><span>إرسال ملخص الاجتماع</span><small>فات الموعد</small></div>
-              <div class="preview-item next"><span><strong>مراجعة العرض</strong><small>مشاريع</small></span><strong>اليوم</strong></div>
-              <div class="preview-item next"><span><strong>تسليم المشروع</strong><small>الجامعة</small></span><strong>اليوم</strong></div>
-              <div class="preview-item future"><span>لقاء الأصدقاء</span><strong>غدًا</strong></div>
-            </div>
+      <section class="hero" aria-labelledby="welcome">
+        <div class="hero-copy page-width">
+          <h1 id="welcome">كل ما ينتظرك،<br />أمامك.</h1>
+          <p>مواعيدك، مهامك، وما يتكرر منها. اجمع تفاصيل يومك في لوحة عربية ترتّبها كما يناسبك.</p>
+        </div>
+        <figure class="product-scene page-width">
+          <div class="product-window">
+            <div class="product-caption"><span>معين</span><span>لوحة اليوم</span><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+            <img class="light-shot" src="/src/landing-media/dashboard-light.webp" width="1100" height="850" alt="لقطة من لوحة معين تعرض ساعة اليوم والتقويم">
+            <img class="dark-shot" src="/src/landing-media/dashboard-dark.webp" width="1100" height="850" alt="لقطة من لوحة معين تعرض ساعة اليوم والتقويم">
+          </div>
+          <img class="sticker calendar-sticker" src="/src/landing-media/calendar.png" width="96" height="96" alt="">
+          <img class="sticker bell-sticker" src="/src/landing-media/bell.png" width="94" height="94" alt="">
+          <div class="notification-preview" aria-hidden="true">
+            <img src="/desktop/icon.png" width="36" height="36" alt="">
+            <span><strong>تذكيرات اليوم</strong><span>مراجعة العرض قبل الاجتماع</span></span>
           </div>
         </figure>
       </section>
       <section class="feature-section page-width" id="features" aria-labelledby="details-title">
-        <h2 id="details-title">يومك بنظرة واحدة</h2>
+        <h2 id="details-title">مساحة واحدة لمواعيدك.</h2>
         <div class="features">
-          <article><h3>مواعيدك بالترتيب</h3><p>أضف تذكيرًا هجريًا أو ميلاديًا. تظهر أقرب مجموعة معًا، وتساعدك ألوان التصنيفات على تمييز الجامعة والعمل ومواعيدك الشخصية.</p></article>
-          <article><h3>خطّط للمهام التي تتكرر</h3><p>رتّب مهام اليوم أو الأسبوع أو الشهر، واختر فترة مخصصة إذا احتجتها. تابع ما أنجزته من القائمة أو راجع كل شيء في التقويم.</p></article>
-          <article><h3>ساعة تتبع مدينتك</h3><p>تابع التوقيت المحلي والطقس وموعد الأذان والإقامة التقريبية. تتبدل خلفية الساعة مع الفجر والصباح والظهر والعصر والغروب والليل.</p></article>
-          <article><h3>حساب واحد عبر أجهزتك</h3><p>تتزامن تذكيراتك ومهامك مع حسابك. وفي ويندوز تقدر تخلي معين يفتح مع الجهاز، وتخصص له الشاشة الثانية.</p></article>
+          <article class="feature-card task-feature">
+            <h3>جرّب جدولًا يناسب أسبوعك</h3>
+            <p>كرّر المهام والتذكيرات يوميًا، أو حدّد أيام الأسبوع ويوم الشهر. اختر متى يبدأ التكرار ومتى ينتهي.</p>
+            <div class="feature-screen">
+              <img class="light-shot" src="/src/landing-media/schedule-light.webp" width="760" height="452" alt="إعدادات تكرار تذكير أسبوعي من معين" loading="lazy">
+              <img class="dark-shot" src="/src/landing-media/schedule-dark.webp" width="760" height="452" alt="إعدادات تكرار تذكير أسبوعي من معين" loading="lazy">
+            </div>
+          </article>
+          <article class="feature-card category-feature">
+            <div class="samples" aria-hidden="true"><span style="--sample:#3395d4">الجامعة</span><span style="--sample:#c57835">العمل</span><span style="--sample:#a86cd4">شخصي</span></div>
+            <h3>ركّز على التصنيفات اللي تهمك</h3>
+            <p>اختر أكثر من تصنيف في وقت واحد، واعرف تبعية كل بطاقة من لون إطارها.</p>
+          </article>
+          <article class="feature-card notifications-feature">
+            <img src="/src/landing-media/sparkles.png" width="62" height="62" alt="" loading="lazy">
+            <h3>وقتك على توقيت مدينتك</h3>
+            <p>تابع الأذان والإقامة التقريبية والطقس، واستقبل تنبيهات مواعيدك عند تفعيل الإشعارات.</p>
+          </article>
         </div>
       </section>
       <section class="download page-width" id="desktop" aria-labelledby="download-title">
         <div>
-          <h2 id="download-title">معين لسطح المكتب</h2>
-          <p>نسخة ويندوز المحمولة مجانية بالكامل، وتقدر تشغّلها مباشرة بعد تنزيلها.</p>
+          <h2 id="download-title">معين على سطح مكتبك.</h2>
+          <p>نزّل النسخة المحمولة لويندوز، واستخدم نفس لوحة اليوم على شاشتك الثانية. معين مجاني بالكامل.</p>
         </div>
         <a class="button download-button" href="https://github.com/upsilun/mo3en/releases/latest">تنزيل لويندوز <span aria-hidden="true">↓</span></a>
       </section>
     </main>
     <footer class="site-footer page-width">
-      <a class="wordmark" href="./"><img src="/desktop/icon.png" width="26" height="26" alt="" /> معين</a>
-      <span>مجاني بالكامل</span>
+      <a class="wordmark" href="./"><img src="/desktop/icon.png" width="28" height="28" alt="" /> معين</a>
       <a href="https://github.com/upsilun/mo3en">GitHub <span aria-hidden="true">↖</span></a>
     </footer>
     <script type="module" src="/src/landing.js"></script>

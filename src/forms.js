@@ -8,6 +8,7 @@ const reminderTypes = [
   'متابعة', 'تجديد اشتراك', 'دفع فاتورة', 'موعد طبي', 'دواء', 'تمرين', 'سفر', 'حجز', 'تسوق', 'مناسبة',
   'عيد ميلاد', 'اتصال', 'رسالة', 'موعد عمل', 'اجتماع فريق', 'أخرى'
 ]
+const repeatWeekdays = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت']
 const dateField = (name, label, value = '', required = false) => `<label>${label}<input type="date" lang="en-US" name="${name}" value="${e(value)}" ${required ? 'required' : ''}></label>`
 export const checkField = (name, label, value) => `<label class="toggle"><input type="checkbox" name="${name}" ${value ? 'checked' : ''}> ${label}</label>`
 export const errorField = '<p class="form-error" role="alert"></p>'
@@ -23,7 +24,28 @@ function categoryField(categories, value = '') {
   </select></label>`
 }
 
-function reminderFields(item, start) {
+function recurrenceFields(item, advanced) {
+  return `<div class="form-row">
+    <label>التكرار<select name="repeat">${filterOptions(repeatNames, item?.repeat || 'once')}</select></label>
+  </div>
+  ${advanced ? `<fieldset class="settings-group repeat-options" hidden>
+    <legend>إعدادات التكرار</legend>
+    <div class="form-row">
+      ${dateField('repeatStart', 'بداية التكرار (اختياري)', item?.repeatStart || '')}
+      ${dateField('repeatEnd', 'نهاية التكرار (اختياري)', item?.repeatEnd || '')}
+    </div>
+    <fieldset class="repeat-weekdays" hidden><legend>أيام الأسبوع</legend>
+      ${repeatWeekdays.map((day, index) => checkField(`repeat-day-${index}`, day, item?.repeatDays?.includes(index))).join('')}
+      <p class="form-note">إذا تركتها فارغة، يتكرر في يوم البداية كل أسبوع.</p>
+    </fieldset>
+    <label class="repeat-monthly" hidden>يوم الشهر الميلادي
+      <input type="number" min="1" max="31" step="1" name="repeatDate" value="${e(item?.repeatDate || '')}" placeholder="يوم البداية">
+      <span class="form-note">في الشهر الأقصر يُستخدم آخر يوم منه.</span>
+    </label>
+  </fieldset>` : ''}`
+}
+
+function reminderFields(item, start, advanced) {
   const hijri = item?.calendar === 'hijri'
   const type = item?.type || ''
   const types = type && !reminderTypes.includes(type) ? [...reminderTypes, type] : reminderTypes
@@ -38,29 +60,29 @@ function reminderFields(item, start) {
     ${types.map(value => option(value, value, type)).join('')}
   </select></label>
   <label>الوقت <input name="time" type="time" lang="en-US" value="${e(item?.time || '')}"></label>
-  <div class="chips" data-time-suggestions></div>`
+  <div class="chips" data-time-suggestions></div>
+  ${advanced ? recurrenceFields(item, true) : ''}`
 }
 
-function taskFields(item, start) {
+function taskFields(item, start, advanced) {
   const mode = item?.mode || (item?.repeat === 'once' && item?.end && item.end !== item.start ? 'custom' : 'day')
-  return `<div class="form-row">
-    <label>الفترة<select name="mode">${filterOptions({ day: 'يوم محدد', week: 'أسبوع محدد', month: 'شهر محدد', custom: 'تواريخ مخصصة' }, mode)}</select></label>
-    <label>التكرار<select name="repeat">${filterOptions(repeatNames, item?.repeat || 'once')}</select></label>
-  </div>
+  return `<label>الفترة<select name="mode">${filterOptions({ day: 'يوم محدد', week: 'أسبوع محدد', month: 'شهر محدد', custom: 'تواريخ مخصصة' }, mode)}</select></label>
   <div class="form-row">
     <div class="task-start">${dateField('start', 'اختر التاريخ', start, true)}</div>
     <label class="task-month" hidden>اختر الشهر<input type="month" lang="en-US" name="month" value="${e(start.slice(0, 7))}"></label>
-    <div class="task-end">${dateField('end', 'آخر تاريخ', item?.end || '')}</div>
+    <div class="task-end" ${item?.end && item.repeat !== 'once' ? 'data-existing-range' : ''}>${dateField('end', 'نهاية نطاق المهمة', item?.end || '')}</div>
   </div>
-  <p class="form-note task-window"></p>`
+  <p class="form-note task-window"></p>
+  ${recurrenceFields(item, advanced)}`
 }
 
 export function itemFormMarkup(state, item, now) {
   const task = (item?.kind || state.tab) === 'tasks'
   const start = item?.start || state.selected || dateKey(now, state.timeZone)
+  const advanced = state.recurrenceReady || (item?.repeat && !task) || item?.repeatDays?.length || item?.repeatStart || item?.repeatEnd || item?.repeatDate
   return `<form class="form" data-form="${task ? 'task' : 'reminder'}" data-id="${e(item?.id || '')}">
     <label>العنوان<input name="title" maxlength="120" required placeholder="${task ? 'ماذا تريد أن تنجز؟' : 'بماذا تريد أن تتذكّر؟'}" value="${e(item?.title || '')}"></label>
-    ${task ? taskFields(item, start) : reminderFields(item, start)}
+    ${task ? taskFields(item, start, advanced) : reminderFields(item, start, advanced)}
     ${categoryField(state.categories, item?.category)}
     <button type="button" class="text-button" data-action="categories" data-return="${e(item?.id || 'new')}">${icon('plus')} إدارة التصنيفات</button>
     ${errorField}${actionRow('حفظ', item?.id)}
@@ -92,6 +114,17 @@ export function enhanceItemForm(form, state) {
     const node = form.querySelector(selector)
     node.hidden = !visible
     node.querySelector('input').disabled = !visible
+  }
+  const repeatOptions = form.querySelector('.repeat-options')
+  const repeatDays = form.querySelector('.repeat-weekdays')
+  const showRepeat = () => {
+    repeatOptions.hidden = repeatOptions.disabled = fields.repeat.value === 'once'
+    repeatDays.hidden = repeatDays.disabled = fields.repeat.value !== 'weekly'
+    show('.repeat-monthly', fields.repeat.value === 'monthly')
+  }
+  if (repeatOptions) {
+    fields.repeat.addEventListener('change', showRepeat)
+    showRepeat()
   }
   if (form.dataset.form === 'reminder') {
     const note = form.querySelector('.date-equivalent')
@@ -130,7 +163,8 @@ export function enhanceItemForm(form, state) {
     const single = fields.repeat.value === 'once'
     show('.task-start', mode !== 'month')
     show('.task-month', mode === 'month')
-    show('.task-end', mode === 'custom' || !single)
+    const hasRange = form.querySelector('.task-end').hasAttribute('data-existing-range')
+    show('.task-end', mode === 'custom' || (!single && (!repeatOptions || hasRange)))
     fields.month.required = mode === 'month'
     fields.end.required = mode === 'custom'
     const { start, end } = taskDates(fields)
@@ -157,6 +191,21 @@ function taskDates(fields) {
   return { start, end }
 }
 
+function recurrenceValue(fields, old, start, end = '') {
+  if (!fields.repeatStart) return {}
+  const repeat = fields.repeat.value
+  const repeatStart = repeat !== 'once' ? fields.repeatStart.value : ''
+  const repeatEnd = repeat !== 'once' ? fields.repeatEnd.value : ''
+  const repeatDays = repeat === 'weekly' ? repeatWeekdays.flatMap((_, index) => fields[`repeat-day-${index}`].checked ? [index] : []) : []
+  const repeatDate = repeat === 'monthly' ? Number(fields.repeatDate.value) : 0
+  if ((repeatStart && repeatStart < start) || (repeatEnd && repeatEnd < (repeatStart || start)) || (end && repeatStart > end)) {
+    throw new Error('اختر بداية ونهاية تكرار متوافقتين مع تاريخ العنصر.')
+  }
+  if (repeatDate && (!Number.isInteger(repeatDate) || repeatDate < 1 || repeatDate > 31)) throw new Error('اختر يومًا من 1 إلى 31.')
+  const advanced = { repeatStart, repeatEnd, repeatDays, repeatDate }
+  return repeat !== 'once' || (old?.kind === 'reminders' && old.repeat) || (old && 'repeatDays' in old) ? { repeat, ...advanced } : {}
+}
+
 export function itemValue(form, old, today) {
   const fields = form.elements
   const title = fields.title.value.trim()
@@ -165,7 +214,7 @@ export function itemValue(form, old, today) {
   if (form.dataset.form === 'task') {
     const { start, end } = taskDates(fields)
     if (!start || (end && end < start)) throw new Error('اختر نطاقًا يبدأ قبل تاريخ الانتهاء.')
-    const value = { ...shared, kind: 'tasks', start, end, repeat: fields.repeat.value, mode: fields.mode.value }
+    const value = { ...shared, kind: 'tasks', start, end, repeat: fields.repeat.value, mode: fields.mode.value, ...recurrenceValue(fields, old, start, end) }
     if (!old) value.completed = {}
     return value
   }
@@ -173,7 +222,7 @@ export function itemValue(form, old, today) {
   const input = (calendar === 'hijri' ? fields.hijri.value : fields.start.value).trim()
   const start = input ? (calendar === 'hijri' ? hijriInput(input) : input) : today
   if (!start) throw new Error('أدخل تاريخًا هجريًا صالحًا بصيغة سنة-شهر-يوم.')
-  return { ...shared, kind: 'reminders', start, calendar, time: fields.time.value, type: fields.type.value.trim() }
+  return { ...shared, kind: 'reminders', start, calendar, time: fields.time.value, type: fields.type.value.trim(), ...recurrenceValue(fields, old, start) }
 }
 
 export function categoryFormMarkup(categories) {

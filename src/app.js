@@ -36,7 +36,7 @@ let cityVersion = 0
 const cityName = () => location.name === 'الرياض · الموقع الافتراضي' ? 'الرياض' : location.name
 const knownZone = () => location.timeZone || cities.find(city => city.name === cityName())?.timeZone
 const state = {
-  items: [], categories: [], user: null, tab: 'reminders', pastLimit: 1, selected: '', category: '', calendarTasks: false,
+  items: [], categories: [], user: null, tab: 'reminders', pastLimit: 1, selected: '', categoryIds: [], calendarTasks: false,
   timeZone: knownZone(), month: dateKey(new Date(), knownZone()).slice(0, 7), preferences: { ...preferences },
   formatTime: date => formatTime(date, state.preferences.hour24, state.timeZone)
 }
@@ -87,7 +87,8 @@ function renderAccount() {
 }
 
 function renderTheme() {
-  const theme = state.preferences.theme
+  const theme = state.user ? state.preferences.theme : readLocal('mo3en.theme', 'light')
+  if (state.user) localStorage.setItem('mo3en.theme', JSON.stringify(theme))
   document.documentElement.dataset.theme = theme
   $('#theme').innerHTML = icon(theme === 'dark' ? 'sun' : 'moon')
   document.querySelector('[name="theme-color"]').content = theme === 'dark' ? '#151518' : '#f5f5f7'
@@ -95,11 +96,11 @@ function renderTheme() {
 
 function updateState(data) {
   if (state.user?.uid !== data.user?.uid) {
-    Object.assign(state, { selected: '', category: '', pastLimit: 1, month: dateKey(new Date(), state.timeZone).slice(0, 7) })
+    Object.assign(state, { selected: '', categoryIds: [], pastLimit: 1, month: dateKey(new Date(), state.timeZone).slice(0, 7) })
     lastMinute = -1
   }
   Object.assign(state, data)
-  if (!state.categories.some(category => category.id === state.category)) state.category = ''
+  state.categoryIds = state.categoryIds.filter(id => state.categories.some(category => category.id === id))
   renderAccount()
   renderTheme()
   if (!state.user) {
@@ -271,7 +272,11 @@ function showItem(item = null, draft = null) {
   const isTask = (item?.kind || state.tab) === 'tasks'
   openDialog(item ? (isTask ? 'تعديل المهمة' : 'تعديل التذكير') : (isTask ? 'مهمة جديدة' : 'تذكير جديد'), itemFormMarkup(state, item, new Date()))
   const form = body.querySelector('form')
-  if (draft) for (const [name, value] of Object.entries(draft)) if (form.elements[name]) form.elements[name].value = value
+  if (draft) for (const [name, value] of Object.entries(draft)) {
+    const field = form.elements[name]
+    if (field?.type === 'checkbox') field.checked = value
+    else if (field) field.value = value
+  }
   enhanceItemForm(form, state)
 }
 
@@ -550,10 +555,12 @@ async function action(button) {
     case 'add': showItem(); break
     case 'edit': if (item) showItem(item); break
     case 'filter':
-      state.category = id
+      state.categoryIds = !id ? [] : state.categoryIds.includes(id)
+        ? state.categoryIds.filter(category => category !== id) : [...state.categoryIds, id]
       state.pastLimit = 1
       renderPanel()
-      focusControl('.agenda-panel [aria-pressed="true"].chip')
+      renderCalendar()
+      focusControl(`[data-action="filter"][data-id="${CSS.escape(id)}"]`)
       break
     case 'older':
       state.pastLimit += reminderPageSize
@@ -586,7 +593,7 @@ async function action(button) {
       const form = button.closest('form')
       categoryReturn = form ? {
         item: button.dataset.return === 'new' ? null : state.items.find(record => record.id === button.dataset.return),
-        draft: Object.fromEntries([...form.elements].filter(field => field.name).map(field => [field.name, field.value]))
+        draft: Object.fromEntries([...form.elements].filter(field => field.name).map(field => [field.name, field.type === 'checkbox' ? field.checked : field.value]))
       } : null
       showCategories()
       break
