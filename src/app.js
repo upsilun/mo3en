@@ -7,7 +7,7 @@ import afternoonArt from './afternoon.webp'
 import nightArt from './night.webp'
 import { asDate, clockParts, countdown, dateKey, formatTime, gregorian, hijriLabel } from './dates.js'
 import { pendingAlerts } from './alerts.js'
-import { reminderLabel } from './reminders.js'
+import { reminderLabel, reminderPageSize } from './reminders.js'
 import { requestSystemNotifications, sendSystemNotification } from './notifications.js'
 import { calendarMarkup, panelMarkup } from './board.js'
 import { actionRow, categoryFormMarkup, checkField, enhanceItemForm, errorField, itemFormMarkup, itemValue } from './forms.js'
@@ -36,7 +36,7 @@ let cityVersion = 0
 const cityName = () => location.name === 'الرياض · الموقع الافتراضي' ? 'الرياض' : location.name
 const knownZone = () => location.timeZone || cities.find(city => city.name === cityName())?.timeZone
 const state = {
-  items: [], categories: [], user: null, tab: 'reminders', archive: false, selected: '', category: '', calendarTasks: false,
+  items: [], categories: [], user: null, tab: 'reminders', pastLimit: 1, selected: '', category: '', calendarTasks: false,
   timeZone: knownZone(), month: dateKey(new Date(), knownZone()).slice(0, 7), preferences: { ...preferences },
   formatTime: date => formatTime(date, state.preferences.hour24, state.timeZone)
 }
@@ -95,7 +95,7 @@ function renderTheme() {
 
 function updateState(data) {
   if (state.user?.uid !== data.user?.uid) {
-    Object.assign(state, { selected: '', category: '', archive: false, month: dateKey(new Date(), state.timeZone).slice(0, 7) })
+    Object.assign(state, { selected: '', category: '', pastLimit: 1, month: dateKey(new Date(), state.timeZone).slice(0, 7) })
     lastMinute = -1
   }
   Object.assign(state, data)
@@ -116,7 +116,7 @@ function updateState(data) {
 function changeTab(tab) {
   if (state.tab === tab) return
   state.tab = tab
-  state.archive = false
+  state.pastLimit = 1
   for (const button of document.querySelectorAll('[data-tab]')) {
     const selected = button.dataset.tab === tab
     button.setAttribute('aria-selected', selected)
@@ -551,10 +551,15 @@ async function action(button) {
     case 'edit': if (item) showItem(item); break
     case 'filter':
       state.category = id
+      state.pastLimit = 1
       renderPanel()
       focusControl('.agenda-panel [aria-pressed="true"].chip')
       break
-    case 'archive': state.archive = !state.archive; renderPanel(); focusControl('[data-action="archive"]'); break
+    case 'older':
+      state.pastLimit += reminderPageSize
+      renderPanel()
+      focusControl('[data-action="older"], #reminder-history-list:first-child [data-action="edit"]')
+      break
     case 'smart':
       if (requireAccount()) {
         const smart = !state.preferences.smart
@@ -597,6 +602,7 @@ async function action(button) {
     case 'day':
     case 'today':
       state.selected = action === 'today' ? dateKey(new Date(), state.timeZone) : state.selected === date ? '' : date
+      state.pastLimit = 1
       if (state.selected) state.month = state.selected.slice(0, 7)
       renderCalendar()
       renderPanel()
@@ -608,7 +614,7 @@ async function action(button) {
       renderCalendar()
       focusControl('[data-action="calendar-mode"]')
       break
-    case 'clear-date': state.selected = ''; renderPanel(); renderCalendar(); focusControl('[data-action="add"]'); break
+    case 'clear-date': state.selected = ''; state.pastLimit = 1; renderPanel(); renderCalendar(); focusControl('[data-action="add"]'); break
     case 'close':
       if (body.querySelector('[data-form="delete"][data-group="categories"]')) showCategories()
       else closeDialog()

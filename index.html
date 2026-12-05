@@ -3,54 +3,62 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="معين تطبيق عربي مجاني للتذكيرات والمهام والتقويم ومواقيت الصلاة، متاح على الويب وويندوز." />
-    <meta name="theme-color" content="#151518" />
+    <meta name="description" content="معين لوحة عربية مجانية تجمع مهامك وتذكيراتك وتقويمك ومواقيت الصلاة." />
+    <meta name="theme-color" content="#f4f4f0" />
     <link rel="canonical" href="https://mo3en.app/" />
     <link rel="icon" type="image/png" href="/desktop/icon.png" />
-    <title>معين | كل يوم في مكان واحد</title>
+    <title>معين | لكل يوم، ترتيب أوضح</title>
   </head>
   <body>
     <header class="site-header page-width">
-      <a class="wordmark" href="./"><img src="/desktop/icon.png" width="38" height="38" alt="" /> معين</a>
-      <a class="link" href="./app.html">افتح لوحة اليوم <span aria-hidden="true">↖</span></a>
+      <a class="wordmark" href="./"><img src="/desktop/icon.png" width="36" height="36" alt="" /> معين</a>
+      <nav aria-label="أقسام الموقع"><a href="#features">المزايا</a><a href="#desktop">نسخة ويندوز</a></nav>
+      <a class="button open" href="./app.html">افتح معين <span aria-hidden="true">↖</span></a>
     </header>
     <main>
       <section class="hero page-width" aria-labelledby="welcome">
-        <div class="hero-copy">
-          <p class="intro">أهلًا بك في معين</p>
-          <h1 id="welcome">كل يوم<br />في مكان واحد.</h1>
-          <p class="description">رتّب مهامك، تذكّر مواعيدك، وشوف يومك كاملًا من لوحة عربية واحدة. افتحها في المتصفح أو خلّها بجانب شغلك على ويندوز.</p>
-          <div class="actions">
-            <a class="cta primary" href="./app.html">ابدأ على الويب <span aria-hidden="true">↖</span></a>
-            <a class="cta secondary" href="https://github.com/upsilun/mo3en/releases/latest">حمّل معين لويندوز <span aria-hidden="true">↓</span></a>
-          </div>
-          <p class="free">مجاني بالكامل على الويب وويندوز.</p>
-        </div>
-        <figure class="preview" aria-label="معاينة لوحة اليوم في معين">
-          <div class="preview-shell" aria-hidden="true">
-            <div class="preview-header"><span><img src="/desktop/icon.png" width="25" height="25" alt="" /> معين</span><span>لوحة اليوم</span></div>
+        <h1 id="welcome">لكل يوم،<br />ترتيب أوضح.</h1>
+        <p>مهامك وتذكيراتك وتقويمك في لوحة يومية واحدة. من أول موعد إلى آخر مهمة، خذ نظرة واضحة على ما ينتظرك اليوم.</p>
+        <figure class="preview" aria-labelledby="preview-label">
+          <figcaption class="preview-header" id="preview-label"><span><img src="/desktop/icon.png" width="27" height="27" alt="" /> معين</span><span>لوحة اليوم</span></figcaption>
+          <div class="preview-grid" aria-hidden="true">
             <div class="preview-clock">
-              <div class="clock-location">الرياض</div>
-              <div class="clock-number" dir="ltr">08:24</div>
+              <span class="clock-location">الرياض</span>
+              <strong class="clock-number" dir="ltr">08:24</strong>
               <div class="clock-prayer"><span>الصلاة القادمة</span><strong>الظهر</strong></div>
             </div>
-            <div class="preview-tabs"><strong>التذكيرات</strong><span>المهام</span></div>
-            <div class="preview-item study"><span><strong>تسليم المشروع</strong><small>الجامعة</small></span><strong>غدًا</strong></div>
-            <div class="preview-item personal"><span><strong>لقاء الأصدقاء</strong><small>شخصي</small></span><strong>يومان و3 ساعات</strong></div>
+            <div class="preview-agenda">
+              <div class="preview-tabs"><strong>التذكيرات</strong><span>المهام</span></div>
+              <div class="preview-item past"><span>إرسال ملخص الاجتماع</span><small>فات الموعد</small></div>
+              <div class="preview-item next"><span><strong>مراجعة العرض</strong><small>مشاريع</small></span><strong>اليوم</strong></div>
+              <div class="preview-item next"><span><strong>تسليم المشروع</strong><small>الجامعة</small></span><strong>اليوم</strong></div>
+              <div class="preview-item future"><span>لقاء الأصدقاء</span><strong>غدًا</strong></div>
+            </div>
           </div>
         </figure>
       </section>
-      <section class="details page-width" aria-labelledby="details-title">
-        <h2 id="details-title">ما الذي تقدر تسويه في معين؟</h2>
+      <section class="feature-section page-width" id="features" aria-labelledby="details-title">
+        <h2 id="details-title">يومك بنظرة واحدة</h2>
         <div class="features">
-          <article><h3>تذكيراتك بحسب الموعد</h3><p>أضف موعدًا بالهجري أو الميلادي، واستخدم تصنيفاتك الخاصة. تظهر تذكيرات اليوم والغد بوضوح، وتوصلك إشعارات اليوم والغد تلقائيًا عند تفعيل إذن الإشعارات وترك معين مفتوحًا.</p></article>
-          <article><h3>مهام تناسب جدولك</h3><p>خطّط ليوم أو أسبوع أو شهر، أو اختر فترة خاصة. كرّر المهام التي تتكرر في عادتك، وعلّم ما أنجزته. يجمع التقويم مهامك وتذكيراتك في مكان واحد.</p></article>
-          <article><h3>الوقت والصلاة والطقس</h3><p>شاهد الساعة والتاريخين الهجري والميلادي، وتابع الأذان والإقامة التقريبية والطقس حسب مدينتك. تتغيّر خلفية الساعة مع أوقات اليوم.</p></article>
-          <article><h3>نفس حسابك على كل شاشة</h3><p>تزامن مهامك وتذكيراتك بحساب واحد. افتح نفس اللوحة في المتصفح أو ويندوز، واختر في تطبيق ويندوز الشاشة الثانية أو التشغيل مع الجهاز.</p></article>
+          <article><h3>مواعيدك بالترتيب</h3><p>أضف تذكيرًا هجريًا أو ميلاديًا. تظهر أقرب مجموعة معًا، وتساعدك ألوان التصنيفات على تمييز الجامعة والعمل ومواعيدك الشخصية.</p></article>
+          <article><h3>خطّط للمهام التي تتكرر</h3><p>رتّب مهام اليوم أو الأسبوع أو الشهر، واختر فترة مخصصة إذا احتجتها. تابع ما أنجزته من القائمة أو راجع كل شيء في التقويم.</p></article>
+          <article><h3>ساعة تتبع مدينتك</h3><p>تابع التوقيت المحلي والطقس وموعد الأذان والإقامة التقريبية. تتبدل خلفية الساعة مع الفجر والصباح والظهر والعصر والغروب والليل.</p></article>
+          <article><h3>حساب واحد عبر أجهزتك</h3><p>تتزامن تذكيراتك ومهامك مع حسابك. وفي ويندوز تقدر تخلي معين يفتح مع الجهاز، وتخصص له الشاشة الثانية.</p></article>
         </div>
       </section>
+      <section class="download page-width" id="desktop" aria-labelledby="download-title">
+        <div>
+          <h2 id="download-title">معين لسطح المكتب</h2>
+          <p>نسخة ويندوز المحمولة مجانية بالكامل، وتقدر تشغّلها مباشرة بعد تنزيلها.</p>
+        </div>
+        <a class="button download-button" href="https://github.com/upsilun/mo3en/releases/latest">تنزيل لويندوز <span aria-hidden="true">↓</span></a>
+      </section>
     </main>
-    <footer class="page-width site-footer"><span>معين</span><a class="link" href="https://github.com/upsilun/mo3en">المشروع على GitHub</a></footer>
+    <footer class="site-footer page-width">
+      <a class="wordmark" href="./"><img src="/desktop/icon.png" width="26" height="26" alt="" /> معين</a>
+      <span>مجاني بالكامل</span>
+      <a href="https://github.com/upsilun/mo3en">GitHub <span aria-hidden="true">↖</span></a>
+    </footer>
     <script type="module" src="/src/landing.js"></script>
   </body>
 </html>

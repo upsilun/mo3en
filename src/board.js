@@ -46,7 +46,7 @@ function entry(row, state, now, today, dayBreak) {
   if (task && status === 'late') timing = 'فات موعدها'
   if (task && status === 'done') timing = 'مكتملة'
   const title = !task && status === 'open' ? shortDate(occurrence) : stampedDate(occurrence, today)
-  return `<article class="entry${dayBreak ? ' day-break' : ''}${!task && category ? ' category-outline' : ''}" data-status="${status}"
+  return `<article class="entry${dayBreak ? ' day-break' : ''}${!task && category && status === 'open' ? ' category-outline' : ''}" data-status="${status}"
     ${!task && status === 'open' ? `data-due="${due}" data-day="${occurrence}"` : ''} ${!task && category ? colorStyle(category) : ''}
     ${emphasis ? `data-emphasis="${emphasis}"` : ''}>
     ${task
@@ -70,9 +70,10 @@ export function panelMarkup(state, now) {
   const tasks = state.tab === 'tasks'
   const records = state.items.filter(item => item.kind === state.tab && (!state.category || item.category === state.category))
   const today = dateKey(now, state.timeZone)
-  const rows = tasks ? taskRows(records, state.selected, today) : reminderRows(records, state, now)
-  const done = rows.filter(row => row.status === 'done').length
-  const past = !tasks && state.archive && !state.selected
+  const reminders = tasks ? null : reminderRows(records, state, now)
+  const rows = reminders?.upcoming ?? taskRows(records, state.selected, today)
+  const done = tasks ? rows.filter(row => row.status === 'done').length : 0
+  const total = rows.length + (reminders?.past.length ?? 0)
   return `
     <div class="panel-heading">
       <button type="button" data-action="add" class="button primary">${icon('plus')}${tasks ? 'مهمة جديدة' : 'تذكير جديد'}</button>
@@ -85,13 +86,18 @@ export function panelMarkup(state, now) {
       </div>
       ${!tasks ? `<button type="button" class="text-button" data-action="smart" aria-pressed="${state.preferences.smart}" title="تقديم النوع الأهم عند تساوي الموعدين">${icon('sparkles')} ترجيح الأهمية</button>` : ''}
     </div>
+    ${reminders?.past.length ? `<div class="reminder-history">
+      ${reminders.remaining ? `<button type="button" class="text-button history-more" data-action="older" aria-controls="reminder-history-list">عرض تذكيرات أقدم (${reminders.remaining})</button>` : ''}
+      <div class="entries reminder-entries" id="reminder-history-list" role="group" aria-label="التذكيرات الفائتة">
+        ${reminders.past.map((row, index) => entry({ ...row, emphasis: 'recent' }, state, now, today, index > 0 && reminders.past[index - 1].occurrence !== row.occurrence)).join('')}
+      </div>
+    </div>` : ''}
     <div class="entries${tasks ? '' : ' reminder-entries'}">
       ${rows.map((row, index) => entry(row, state, now, today, !tasks && index > 0 && rows[index - 1].occurrence !== row.occurrence)).join('')}
     </div>
     <div class="agenda-footer">
-      ${rows.length ? `<span>${tasks ? `أُنجز ${done} من ${rows.length}` : countLabel(rows.length)}</span>` : ''}
+      ${total ? `<span>${tasks ? `أُنجز ${done} من ${total}` : countLabel(total)}</span>` : ''}
       ${state.selected ? '<button type="button" class="text-button" data-action="clear-date">إلغاء تصفية التاريخ</button>' : ''}
-      ${!tasks && !state.selected ? `<button type="button" class="text-button" data-action="archive">${icon('archive')} ${past ? 'التذكيرات القادمة' : 'التذكيرات السابقة'}</button>` : ''}
     </div>`
 }
 
