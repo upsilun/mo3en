@@ -10,8 +10,14 @@ export function hydrateIcons(root = document) {
     node.setAttribute('aria-hidden', 'true')
   }
 }
-export const colors = ['#9d87cc', '#7ca698', '#d7a17a', '#769bd3', '#cc8798', '#929c6f', '#b48cc0', '#669eae']
-export const categoryColor = category => /^#[0-9a-f]{6}$/i.test(category?.color ?? '') ? category.color : '#9b9ba8'
+export const colors = ['#9d87cc', '#7ca698', '#d7a17a', '#769bd3', '#cc8798', '#929c6f', '#b48cc0', '#669eae',
+  '#c5a45d', '#b47961', '#648caa', '#a689ad', '#669786', '#b9a574', '#cb8e82', '#878ebd']
+export function categoryColor(category) {
+  if (/^#[0-9a-f]{6}$/i.test(category?.color ?? '')) return category.color
+  if (!category?.id) return '#9b9ba8'
+  const hash = [...category.id].reduce((value, char) => (Math.imul(31, value) + char.codePointAt(0)) >>> 0, 2166136261)
+  return colors[hash % colors.length]
+}
 export const colorStyle = category => `style="--category:${categoryColor(category)}"`
 export const typeIcon = type => ({ 'واجب': 'book-open', 'اختبار': 'graduation-cap', 'اجتماع': 'users', 'شخصي': 'notebook-pen' })[type] || 'clock-3'
 export const repeatNames = { once: 'مرة واحدة', daily: 'يوميًا', weekly: 'أسبوعيًا', monthly: 'شهريًا' }

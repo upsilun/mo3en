@@ -2,6 +2,7 @@ const { app, BrowserWindow, Menu, Tray, protocol, net, session, dialog, screen, 
 const { readFileSync, writeFileSync, renameSync } = require('node:fs')
 const { join, relative, resolve, isAbsolute } = require('node:path')
 const { pathToFileURL } = require('node:url')
+const { createPortableUpdater, portableExecutable } = require('./updates.cjs')
 
 const local = !app.isPackaged && process.argv.includes('--local')
 const start = new URL(local ? 'http://127.0.0.1:5173/' : 'mo3en://dashboard/')
@@ -235,7 +236,14 @@ if (!app.requestSingleInstanceLock()) {
   app.setAppUserModelId('app.mo3en.planner')
   app.on('before-quit', () => { quitting = true })
   app.on('second-instance', () => { if (window) showWindow() })
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
+    const updater = app.isPackaged && portableExecutable(process.env.PORTABLE_EXECUTABLE_FILE)
+      ? createPortableUpdater({ appData: app.getPath('userData'), executable: loginPath, version: app.getVersion() })
+      : null
+    if (await updater?.applyPending()) {
+      app.quit()
+      return
+    }
     windowSettings = readWindowSettings()
     protocol.handle('mo3en', serveApp)
     protectSession()
@@ -243,5 +251,6 @@ if (!app.requestSingleInstanceLock()) {
     createWindow()
     createTray()
     screen.on('display-added', () => { if (windowSettings.secondary) applyWindowSettings(true) })
+    void updater?.check()
   })
 }

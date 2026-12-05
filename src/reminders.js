@@ -12,13 +12,24 @@ export function reminderRows(records, state, now) {
   })
   const missed = rows.filter(row => row.status === 'late').sort((a, b) => b.due - a.due)
   if (archive && !selected) return missed
-  const upcoming = rows.filter(row => row.status === 'open').sort((a, b) => a.due - b.due)
+  const upcoming = rows.filter(row => row.status === 'open').sort((a, b) =>
+    a.due - b.due ||
+    (preferences.smart ? (priorityHours[b.item.type] || 0) - (priorityHours[a.item.type] || 0) : 0) ||
+    String(a.item.id).localeCompare(String(b.item.id)))
   const first = upcoming.shift()
-  const score = row => row.due - (priorityHours[row.item.type] || 0) * 3_600_000
-  if (preferences.smart) upcoming.sort((a, b) => score(a) - score(b) || a.due - b.due)
   return [
     ...(selected ? missed : missed.slice(0, 2).map(row => ({ ...row, emphasis: 'recent' }))),
     ...(first ? [{ ...first, emphasis: 'next' }] : []),
     ...upcoming
   ]
+}
+
+export function reminderCountdown(milliseconds) {
+  const seconds = Math.max(0, Math.ceil(milliseconds / 1000))
+  if (!seconds) return 'الآن'
+  const days = Math.floor(seconds / 86400)
+  const hours = Math.floor(seconds / 3600) % 24
+  const minutes = Math.floor(seconds / 60) % 60
+  const clock = [hours, minutes, seconds % 60].map(value => String(value).padStart(2, '0')).join(':')
+  return days ? `${days} ي · ${clock}` : clock
 }

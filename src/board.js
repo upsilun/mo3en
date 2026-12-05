@@ -1,6 +1,6 @@
-import { addDays, adjacentOccurrence, asDate, atTime, countdown, dateKey, gregorian, taskOccurrence, weekStart } from './dates.js'
+import { addDays, adjacentOccurrence, asDate, atTime, dateKey, gregorian, taskOccurrence, weekStart } from './dates.js'
 import { categoryColor, colorStyle, escaped as e, icon, repeatNames, typeIcon } from './ui.js'
-import { reminderRows } from './reminders.js'
+import { reminderCountdown, reminderRows } from './reminders.js'
 
 const weekdays = ['أحد', 'اثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت']
 const fullDate = key => gregorian(asDate(key), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
@@ -34,21 +34,23 @@ function taskRows(records, selected, today) {
   })
 }
 
-function entry(row, state, now) {
-  const { item, occurrence, status, emphasis } = row
+function entry(row, state, now, dayBreak) {
+  const { item, occurrence, status, emphasis, due } = row
   const task = item.kind === 'tasks'
   const category = state.categories.find(record => record.id === item.category)
   const today = dateKey(now, state.timeZone)
   const timer = !task && (item.time || item.start > today) ? atTime(item.start, item.time || '00:00', state.timeZone).getTime() : null
   let timing = ''
   if (!task && status !== 'late') {
-    timing = timer === null ? 'طوال اليوم' : countdown(timer - now)
+    timing = timer === null ? 'طوال اليوم' : reminderCountdown(timer - now)
   }
   if (!task && status === 'late') timing = 'فات الموعد'
   if (task && status === 'late') timing = 'فات موعدها'
   if (task && status === 'done') timing = 'مكتملة'
   const title = stampedDate(occurrence, today)
-  return `<article class="entry" data-status="${status}" ${emphasis ? `data-emphasis="${emphasis}"` : ''}>
+  return `<article class="entry${dayBreak ? ' day-break' : ''}${!task && category ? ' category-outline' : ''}" data-status="${status}"
+    ${!task && status === 'open' ? `data-due="${due}"` : ''} ${!task && category ? colorStyle(category) : ''}
+    ${emphasis ? `data-emphasis="${emphasis}"` : ''}>
     ${task
       ? `<button class="item-icon task-check" type="button" role="checkbox" aria-checked="${status === 'done'}" aria-label="إنجاز ${e(item.title)}" data-action="complete" data-id="${e(item.id)}" data-occurrence="${occurrence}">${status === 'done' ? icon('check') : ''}</button>`
       : `<span class="item-icon">${icon(typeIcon(item.type))}</span>`}
@@ -82,10 +84,10 @@ export function panelMarkup(state, now) {
         ${state.categories.map(category => `<button type="button" class="chip" data-action="filter" data-id="${e(category.id)}" ${colorStyle(category)} ${state.category === category.id ? 'data-colored' : ''} aria-pressed="${state.category === category.id}">${e(category.title)}</button>`).join('')}
         <button type="button" class="chip" data-action="categories" aria-label="إدارة التصنيفات" title="إدارة التصنيفات">${icon('plus')}</button>
       </div>
-      ${!tasks ? `<button type="button" class="text-button" data-action="smart" aria-pressed="${state.preferences.smart}" title="تقديم الاختبارات والواجبات والاجتماعات القريبة">${icon('sparkles')} الترتيب الذكي</button>` : ''}
+      ${!tasks ? `<button type="button" class="text-button" data-action="smart" aria-pressed="${state.preferences.smart}" title="تقديم النوع الأهم عند تساوي الموعدين">${icon('sparkles')} ترجيح الأهمية</button>` : ''}
     </div>
-    <div class="entries">
-      ${rows.map(row => entry(row, state, now)).join('')}
+    <div class="entries${tasks ? '' : ' reminder-entries'}">
+      ${rows.map((row, index) => entry(row, state, now, !tasks && index > 0 && rows[index - 1].occurrence !== row.occurrence)).join('')}
     </div>
     <div class="agenda-footer">
       ${rows.length ? `<span>${tasks ? `أُنجز ${done} من ${rows.length}` : countLabel(rows.length)}</span>` : ''}

@@ -3,6 +3,11 @@ import { colorStyle, escaped as e, icon, repeatNames } from './ui.js'
 
 const option = (value, label, current) => `<option value="${e(value)}" ${value === current ? 'selected' : ''}>${e(label)}</option>`
 const filterOptions = (options, current) => Object.entries(options).map(([value, label]) => option(value, label, current)).join('')
+const reminderTypes = [
+  'واجب', 'اختبار', 'اجتماع', 'شخصي', 'محاضرة', 'مراجعة', 'تسليم مشروع', 'ورشة', 'موعد', 'مقابلة',
+  'متابعة', 'تجديد اشتراك', 'دفع فاتورة', 'موعد طبي', 'دواء', 'تمرين', 'سفر', 'حجز', 'تسوق', 'مناسبة',
+  'عيد ميلاد', 'اتصال', 'رسالة', 'موعد عمل', 'اجتماع فريق', 'أخرى'
+]
 const dateField = (name, label, value = '', required = false) => `<label>${label}<input type="date" lang="en-US" name="${name}" value="${e(value)}" ${required ? 'required' : ''}></label>`
 export const checkField = (name, label, value) => `<label class="toggle"><input type="checkbox" name="${name}" ${value ? 'checked' : ''}> ${label}</label>`
 export const errorField = '<p class="form-error" role="alert"></p>'
@@ -20,17 +25,19 @@ function categoryField(categories, value = '') {
 
 function reminderFields(item, start) {
   const hijri = item?.calendar === 'hijri'
+  const type = item?.type || ''
+  const types = type && !reminderTypes.includes(type) ? [...reminderTypes, type] : reminderTypes
   return `<div class="form-row">
     <label>نوع التقويم<select name="calendar">${filterOptions({ gregorian: 'ميلادي', hijri: 'هجري · أم القرى' }, hijri ? 'hijri' : 'gregorian')}</select></label>
     <div class="gregorian-field">${dateField('start', 'تاريخ التذكير', start, true)}</div>
     <label class="hijri-field" hidden>تاريخ التذكير بالهجري<input name="hijri" dir="ltr" placeholder="1448-06-24" value="${e(toHijri(start))}" inputmode="numeric"></label>
   </div>
   <p class="form-note date-equivalent" aria-live="polite"></p>
-  <div class="form-row">
-    <label>الوقت <input name="time" type="time" lang="en-US" value="${e(item?.time || '')}"></label>
-    <label>نوع التذكير<input name="type" list="reminder-types" maxlength="24" placeholder="مثل واجب أو اجتماع" value="${e(item?.type || '')}">
-    <datalist id="reminder-types"><option value="واجب"><option value="اختبار"><option value="اجتماع"><option value="شخصي"></datalist></label>
-  </div>
+  <label class="reminder-type">نوع التذكير<select name="type">
+    ${option('', 'بدون نوع', type)}
+    ${types.map(value => option(value, value, type)).join('')}
+  </select></label>
+  <label>الوقت <input name="time" type="time" lang="en-US" value="${e(item?.time || '')}"></label>
   <div class="chips" data-time-suggestions></div>`
 }
 
@@ -111,7 +118,7 @@ export function enhanceItemForm(form, state) {
       suggestions.innerHTML = times.length ? `<span class="form-note">من تذكيراتك السابقة</span>${times.map(time =>
         `<button type="button" class="chip" data-action="suggest-time" data-time="${e(time)}">${formatTime(new Date(`2020-01-01T${time}:00`), state.preferences.hour24)}</button>`).join('')}` : ''
     }
-    fields.type.addEventListener('input', suggest)
+    fields.type.addEventListener('change', suggest)
     fields.category.addEventListener('change', suggest)
     updateDate()
     suggest()

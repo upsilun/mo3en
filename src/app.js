@@ -7,6 +7,7 @@ import afternoonArt from './afternoon.webp'
 import nightArt from './night.webp'
 import { asDate, clockParts, countdown, dateKey, formatTime, gregorian, hijriLabel } from './dates.js'
 import { pendingAlerts } from './alerts.js'
+import { reminderCountdown } from './reminders.js'
 import { requestSystemNotifications, sendSystemNotification } from './notifications.js'
 import { calendarMarkup, panelMarkup } from './board.js'
 import { actionRow, categoryFormMarkup, checkField, enhanceItemForm, errorField, itemFormMarkup, itemValue } from './forms.js'
@@ -43,7 +44,6 @@ const clockArt = { dawn: dawnArt, morning: morningArt, noon: noonArt, afternoon:
 let currentDay = ''
 let lastMinute = -1
 let toastTimer
-let panelTimer
 let categoryReturn = null
 let dialogVersion = 0
 let lastWeatherRefresh = 0
@@ -67,28 +67,11 @@ function toast(message) {
   }, 4700)
 }
 
-function renderPanel(animated = false) {
-  const current = stage.querySelector('.agenda-panel:not(.exiting)')
+function renderPanel() {
   const next = document.createElement('div')
   next.className = 'agenda-panel'
   next.innerHTML = panelMarkup(state, new Date())
-  clearTimeout(panelTimer)
-  stage.querySelector('.exiting')?.remove()
-  if (!animated || !current) {
-    stage.replaceChildren(next)
-    return
-  }
-  const direction = state.tab === 'tasks' ? 1 : -1
-  stage.style.setProperty('--from', `${-direction * 23}px`)
-  stage.style.setProperty('--to', `${direction * 23}px`)
-  current.inert = true
-  current.classList.replace('entering', 'exiting') || current.classList.add('exiting')
-  next.classList.add('entering')
-  stage.append(next)
-  panelTimer = setTimeout(() => {
-    current.remove()
-    next.classList.remove('entering')
-  }, 300)
+  stage.replaceChildren(next)
 }
 
 function renderCalendar() { $('#calendar').innerHTML = calendarMarkup(state, new Date()) }
@@ -140,7 +123,7 @@ function changeTab(tab) {
     button.tabIndex = selected ? 0 : -1
   }
   stage.setAttribute('aria-labelledby', `tab-${tab}`)
-  renderPanel(true)
+  renderPanel()
 }
 
 function updateClock(now) {
@@ -207,6 +190,22 @@ async function refreshSky() {
   if (job === skyJob && state.user) tick()
 }
 
+function updateReminderTimers(now) {
+  if (!state.user || state.tab !== 'reminders') return
+  for (const entry of stage.querySelectorAll('[data-due]')) {
+    const due = Number(entry.dataset.due)
+    const timer = entry.querySelector('[data-countdown]')
+    const starts = timer ? Number(timer.dataset.countdown) : null
+    if (due < now || (starts !== null && starts !== due && starts <= now)) {
+      const focused = stage.contains(document.activeElement) && document.activeElement.dataset.id
+      renderPanel()
+      if (focused) stage.querySelector(`[data-action="edit"][data-id="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true })
+      return
+    }
+    if (timer) timer.textContent = reminderCountdown(starts - now)
+  }
+}
+
 function tick() {
   if (!state.user) return
   const now = new Date()
@@ -219,12 +218,9 @@ function tick() {
     renderCalendar()
     renderPanel()
   }
-  for (const node of stage.querySelectorAll('[data-countdown]')) {
-    node.textContent = countdown(Number(node.dataset.countdown) - now)
-  }
+  updateReminderTimers(now)
   if (Math.floor(now.getTime() / 60_000) !== lastMinute) {
     lastMinute = Math.floor(now.getTime() / 60_000)
-    if (stage.querySelector('.agenda-panel:not(.exiting) [data-countdown]') && [...stage.querySelectorAll('[data-countdown]')].some(node => Number(node.dataset.countdown) < now)) renderPanel()
     void checkAlerts(now)
   }
   if (now.getTime() - lastWeatherRefresh > 15 * 60_000) refreshSky()
@@ -317,7 +313,7 @@ async function showSettings() {
   const options = desktop && await desktop.getSettings()
   openDialog('الإعدادات', `<form class="form" data-form="settings">
     ${checkField('hour24', 'عرض الساعة بنظام 24 ساعة', state.preferences.hour24)}
-    ${checkField('smart', 'ترتيب التذكيرات حسب الأهمية والموعد', state.preferences.smart)}
+    ${checkField('smart', 'ترجيح أهمية التذكيرات عند تساوي مواعيدها', state.preferences.smart)}
     ${checkField('alerts', 'تنبيه إضافي قبل التذكيرات المحددة بوقت وعند موعدها', state.preferences.alerts)}
     <label>التنبيه قبل التذكير المحدد بوقت<select name="lead">
       ${[0, 5, 10, 15, 30, 60].map(minutes => `<option value="${minutes}" ${minutes === state.preferences.lead ? 'selected' : ''}>${minutes ? `${minutes} دقيقة` : 'عند الموعد فقط'}</option>`).join('')}
@@ -561,7 +557,7 @@ async function action(button) {
         const smart = !state.preferences.smart
         await backend.put('preferences', 'main', { smart })
         focusControl('[data-action="smart"]')
-        toast(smart ? 'تم تفعيل الترتيب الذكي' : 'الترتيب حسب الموعد')
+        toast(smart ? 'يُقدَّم النوع الأهم عند تساوي المواعيد' : 'الترتيب حسب الموعد')
       }
       break
     case 'complete':
@@ -696,3 +692,4 @@ renderDisplay(!nativeDisplay && wideWeb ? 'workarea' : 'windowed')
 updateState(state)
 const backend = cloudStorageBackend(updateState, error => toast(errorMessage(error)))
 setInterval(tick, 15_000)
+setInterval(() => updateReminderTimers(Date.now()), 1_000)
