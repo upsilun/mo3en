@@ -24,12 +24,11 @@ export function reminderRows(records, state, now) {
   }
 }
 
-export function reminderLabel(occurrence, due, today, now) {
+export function reminderLabel(occurrence, due, today, now, hasTime) {
   const days = daysBetween(today, occurrence)
   if (days <= 0) return 'اليوم'
   if (days === 1) return 'غدًا'
-  const label = durationUnit(days, 'يوم', 'يومان', 'أيام')
-  const remainingHours = Math.floor((due - now) / 3_600_000)
-  const hours = remainingHours - days * 24
-  return hours > 0 && hours < 24 ? `${label} و${durationUnit(hours, 'ساعة', 'ساعتان', 'ساعات')}` : label
+  const label = `باقي ${durationUnit(days - 1, 'يوم', 'يومان', 'أيام')}`
+  const hours = hasTime ? Math.floor((due - now) / 3_600_000) % 24 : 0
+  return hours > 0 ? `${label} و${durationUnit(hours, 'ساعة', 'ساعتان', 'ساعات')}` : label
 }

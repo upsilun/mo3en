@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { adjacentOccurrence, countdown, fromHijri, taskOccurrence, toHijri } from '../src/dates.js'
+import { activeTaskRows, adjacentOccurrence, countdown, fromHijri, taskOccurrence, toHijri } from '../src/dates.js'
 import { clockPhase, nextPrayer, prayerTimes } from '../src/sky.js'
 import { pendingAlerts } from '../src/alerts.js'
 import { reminderLabel, reminderPageSize, reminderRows } from '../src/reminders.js'
@@ -65,7 +65,7 @@ test('ترجيح النوع يعمل عند تساوي الموعد، وتُحس
   assert.equal(reminderRows(reminders, state, Number(now) + 2000).past[0].status, 'late')
 })
 
-test('تذكيرات التاريخ نفسه تعرض نفس عدد الأيام ويبقى التذكير بلا ساعة حتى منتصف الليل', () => {
+test('العد يستثني اليوم الحالي، ويضيف الساعات للتذكير الذي له وقت فقط', () => {
   const state = { timeZone: 'Asia/Riyadh', preferences: { smart: false } }
   const reminders = [
     { id: 'all-day', start: '2026-12-07', time: '' },
@@ -74,8 +74,9 @@ test('تذكيرات التاريخ نفسه تعرض نفس عدد الأيام
   const now = new Date('2026-12-05T04:48:15+03:00')
   const { upcoming: rows } = reminderRows(reminders, state, now)
   assert.deepEqual(rows.map(row => row.item.id), ['timed', 'all-day'])
-  assert.deepEqual(rows.map(row => reminderLabel(row.occurrence, row.due, '2026-12-05', now)), ['يومان و16 ساعة', 'يومان و19 ساعة'])
-  assert.equal(reminderLabel(rows[1].occurrence, rows[1].due, '2026-12-06', now), 'غدًا')
+  assert.deepEqual(rows.map(row => reminderLabel(row.occurrence, row.due, '2026-12-05', now, Boolean(row.item.time))), ['باقي يوم و16 ساعة', 'باقي يوم'])
+  const tomorrow = new Date('2026-12-06T04:48:15+03:00')
+  assert.deepEqual(rows.map(row => reminderLabel(row.occurrence, row.due, '2026-12-06', tomorrow, Boolean(row.item.time))), ['غدًا', 'غدًا'])
   const end = new Date('2026-12-07T23:59:59.999+03:00')
   assert.equal(rows[1].due, Number(end))
   assert.equal(reminderLabel(rows[1].occurrence, rows[1].due, '2026-12-07', end), 'اليوم')
@@ -95,6 +96,24 @@ test('مهمة النطاق تظهر على كل أيام الفترة وترت�
   assert.equal(taskOccurrence(task, '2026-12-03'), '2026-12-05')
   assert.equal(taskOccurrence(task, '2026-12-06'), null)
   assert.equal(countdown(2 * 86_400_000 + 36_000_000), 'يومان و10 ساعات')
+})
+
+test('المهام الجارية تشمل النطاق الحالي والمواعيد المتكررة المستحقة وتستثني المنجز', () => {
+  const task = (id, start, end, repeat, completed = {}) => ({ id, title: id, kind: 'tasks', start, end, repeat, completed })
+  const tasks = [
+    task('range', '2026-12-01', '2026-12-07', 'once'),
+    task('daily', '2026-12-01', '', 'daily'),
+    task('monthly', '2026-11-05', '', 'monthly'),
+    task('single-finished', '2026-12-05', '2026-12-05', 'once', { '2026-12-05': true }),
+    task('not-started', '2026-12-06', '2026-12-08', 'once')
+  ]
+  assert.deepEqual(activeTaskRows(tasks, '2026-12-05').map(row => [row.item.id, row.occurrence]), [
+    ['daily', '2026-12-05'], ['monthly', '2026-12-05'], ['range', '2026-12-07']
+  ])
+  tasks[0].completed['2026-12-07'] = true
+  tasks[1].completed['2026-12-05'] = true
+  assert.deepEqual(activeTaskRows(tasks, '2026-12-05').map(row => row.item.id), ['monthly'])
+  assert.deepEqual(activeTaskRows(tasks, '2026-12-06').map(row => row.item.id), ['daily', 'not-started'])
 })
 
 test('تتبدل صورة الساعة مع الصلاة والشروق ويشترك الفجر والمغرب في الصورة', () => {

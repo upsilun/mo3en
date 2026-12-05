@@ -160,7 +160,7 @@ h1 { font-size: clamp(2.1rem, 6.5vw, 4.45rem); line-height: 1.08; letter-spacing
 .entries { display: grid; gap: 12px; }
 .reminder-entries { gap: 7px; }
 .entry.day-break { margin-top: 19px; }
-.reminder-history:has(+ .entries > .entry) { margin-block-end: 24px; }
+.reminder-history:has(+ .entries > .entry), .reminder-history:has(+ .ongoing-tasks) { margin-block-end: 24px; }
 .history-more { margin-block-end: 9px; }
 .entry {
   display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, max-content) auto; align-items: center; gap: 14px;
@@ -188,7 +188,13 @@ h1 { font-size: clamp(2.1rem, 6.5vw, 4.45rem); line-height: 1.08; letter-spacing
 .item-menu { width: 34px; min-height: 34px; background: transparent; border-color: transparent; color: var(--muted); }
 .entry[data-status="late"] { background: var(--soft); color: var(--muted); }
 .entry[data-status="done"] .item-title { color: var(--muted); text-decoration: line-through; }
-.task-check[aria-checked="true"] { background: var(--button); color: var(--button-ink); }
+.task-finish { min-height: 37px; padding: 5px 9px; font-size: .83rem; white-space: nowrap; }
+.item-date .task-finish { margin-block-start: 6px; }
+.ongoing-tasks { width: min(100%, 520px); margin: 0 auto 24px; display: grid; gap: 6px; }
+.ongoing-tasks h2 { font-size: .93rem; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.ongoing-task { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 12px; border: 1px solid var(--hairline); border-radius: 13px; background: var(--soft); }
+.ongoing-task h3 { font-size: 1rem; overflow-wrap: anywhere; }
+.ongoing-task p { font-size: .81rem; color: var(--muted); }
 .agenda-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 11px; color: var(--muted); font-size: .82rem; }
 .calendar-card { padding: 19px 19px 13px; }
 .calendar-heading h2 { font-size: 1.1rem; font-weight: 670; }

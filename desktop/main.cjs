@@ -5,12 +5,15 @@ const { pathToFileURL } = require('node:url')
 const { createPortableUpdater, portableExecutable } = require('./updates.cjs')
 
 const local = !app.isPackaged && process.argv.includes('--local')
-const start = new URL(local ? 'http://127.0.0.1:5173/app.html' : 'mo3en://dashboard/app.html')
+const bundled = new URL('mo3en://dashboard/app.html')
+const start = new URL(local ? 'http://127.0.0.1:5173/app.html' : app.isPackaged ? 'https://mo3en.app/app' : bundled.href)
 const appIcon = join(__dirname, 'icon.png')
 const dist = join(__dirname, '..', 'dist')
 let window
 let tray
 let quitting = false
+let openingDashboard = false
+let usingBundledDashboard = false
 const displayModes = ['windowed', 'workarea', 'fullscreen']
 const defaultWindowSettings = { secondary: false, displayMode: 'windowed', background: false }
 let windowSettings = { ...defaultWindowSettings }
@@ -23,19 +26,37 @@ protocol.registerSchemesAsPrivileged([{
   privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true }
 }])
 
-function ownOrigin(url) {
+function sameOrigin(url, source) {
   try {
     const parsed = new URL(url)
-    return parsed.protocol === start.protocol && parsed.host === start.host
+    return parsed.protocol === source.protocol && parsed.host === source.host && !parsed.username && !parsed.password
   } catch {
     return false
   }
 }
 
+function isDashboard(url) {
+  if (typeof url !== 'string') return false
+  return [start, bundled].some(source => sameOrigin(url, source) && new URL(url).pathname === source.pathname)
+}
+
 function protectSession() {
   const current = session.defaultSession
+  if (app.isPackaged) {
+    current.webRequest.onHeadersReceived({ urls: ['https://mo3en.app/app'] }, (details, callback) => {
+      if (details.resourceType !== 'mainFrame') return callback({ responseHeaders: details.responseHeaders })
+      callback({
+        responseHeaders: {
+          ...details.responseHeaders,
+          'Content-Security-Policy': ['script-src \'self\'; object-src \'none\'; base-uri \'self\'; frame-ancestors \'none\'']
+        }
+      })
+    })
+  }
   const isAllowed = (contents, permission, requestingUrl) =>
-    contents === window?.webContents && ownOrigin(requestingUrl) && ['notifications', 'geolocation'].includes(permission)
+    contents === window?.webContents && isDashboard(contents.getURL()) &&
+    (sameOrigin(requestingUrl, start) || sameOrigin(requestingUrl, bundled)) &&
+    ['notifications', 'geolocation'].includes(permission)
   current.setPermissionCheckHandler(isAllowed)
   current.setPermissionRequestHandler((contents, permission, callback, details) => {
     if (!isAllowed(contents, permission, details.requestingUrl) || details.isMainFrame === false) {
@@ -52,7 +73,7 @@ function protectSession() {
 }
 
 function serveApp(request) {
-  if (!ownOrigin(request.url) || request.method !== 'GET') return new Response(null, { status: 403 })
+  if (!sameOrigin(request.url, bundled) || request.method !== 'GET') return new Response(null, { status: 403 })
   try {
     const pathname = decodeURIComponent(new URL(request.url).pathname)
     const target = resolve(dist, `.${pathname === '/' ? '/app.html' : pathname}`)
@@ -114,7 +135,8 @@ function setDisplayMode(mode) {
 }
 
 function exposeSettings() {
-  return { ...windowSettings, canStart, startup: canStart && app.getLoginItemSettings({ path: loginPath }).openAtLogin, activeMode: currentDisplayMode() }
+  return { ...windowSettings, canStart, version: app.getVersion(), usingBundledDashboard,
+    startup: canStart && app.getLoginItemSettings({ path: loginPath }).openAtLogin, activeMode: currentDisplayMode() }
 }
 
 function applyWindowSettings(reposition) {
@@ -136,7 +158,7 @@ function applyWindowSettings(reposition) {
 function installBridge() {
   const handle = (method, callback) => ipcMain.handle(`mo3en:${method}`, (event, ...args) => {
     if (event.sender !== window?.webContents || !event.senderFrame ||
-      event.senderFrame !== window.webContents.mainFrame || !ownOrigin(event.senderFrame.url)) throw new Error('Unauthorized window')
+      event.senderFrame !== window.webContents.mainFrame || !isDashboard(event.senderFrame.url)) throw new Error('Unauthorized window')
     return callback(...args)
   })
   handle('settings', exposeSettings)
@@ -187,6 +209,27 @@ function installBridge() {
   })
 }
 
+async function openDashboard() {
+  if (!window || window.isDestroyed() || openingDashboard || quitting) return
+  openingDashboard = true
+  try {
+    usingBundledDashboard = false
+    try {
+      await window.loadURL(start.href, { extraHeaders: 'Cache-Control: no-cache\n' })
+    } catch (error) {
+      if (quitting || window.isDestroyed()) return
+      if (!app.isPackaged) throw error
+      usingBundledDashboard = true
+      await window.loadURL(bundled.href)
+    }
+  } catch (error) {
+    dialog.showErrorBox('تعذّر فتح معين', error.message)
+    app.quit()
+  } finally {
+    openingDashboard = false
+  }
+}
+
 function createWindow() {
   window = new BrowserWindow({
     title: 'معين', width: 1320, height: 920, minWidth: 380, minHeight: 480, show: false, frame: false,
@@ -202,17 +245,16 @@ function createWindow() {
     window.on(event, () => window.webContents.send('mo3en:display-mode-changed', currentDisplayMode()))
   }
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  window.webContents.on('will-navigate', (event, url) => { if (!ownOrigin(url)) event.preventDefault() })
+  const restrictNavigation = (event, url) => { if (!isDashboard(url)) event.preventDefault() }
+  window.webContents.on('will-navigate', restrictNavigation)
+  window.webContents.on('will-redirect', restrictNavigation)
   window.on('close', event => {
     if (!quitting && tray) {
       event.preventDefault()
       window.hide()
     }
   })
-  window.loadURL(start.href).catch(error => {
-    dialog.showErrorBox('تعذّر فتح معين', error.message)
-    app.quit()
-  })
+  void openDashboard()
 }
 
 function createTray() {
@@ -220,6 +262,7 @@ function createTray() {
   tray.setToolTip('معين')
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'إظهار معين', click: showWindow },
+    { label: 'تحديث لوحة اليوم', click: () => void openDashboard() },
     { label: 'إبقاء النافذة في المقدمة', type: 'checkbox', click: menu => window.setAlwaysOnTop(menu.checked) },
     { type: 'separator' },
     { label: 'إنهاء معين', click: () => app.quit() }

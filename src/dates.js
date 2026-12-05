@@ -100,6 +100,12 @@ export function taskOccurrence(task, key) {
   if (!taskDue(task, key)) return null
   return task.repeat === 'once' ? task.end || task.start : key
 }
+export function activeTaskRows(items, today) {
+  return items.filter(item => item.kind === 'tasks').flatMap(item => {
+    const occurrence = taskOccurrence(item, today)
+    return occurrence && !item.completed?.[occurrence] ? [{ item, occurrence }] : []
+  }).sort((a, b) => a.occurrence.localeCompare(b.occurrence) || a.item.title.localeCompare(b.item.title, 'ar'))
+}
 export function adjacentOccurrence(task, day, direction) {
   if (task.repeat === 'once') {
     const due = task.end || task.start

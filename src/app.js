@@ -202,7 +202,7 @@ function updateReminderTimers(now, today) {
     }
     if (today) {
       const label = entry.querySelector('.item-timing')
-      const value = reminderLabel(entry.dataset.day, due, today, now)
+      const value = reminderLabel(entry.dataset.day, due, today, now, entry.hasAttribute('data-timed'))
       if (label.textContent !== value) label.textContent = value
     }
   }
@@ -569,10 +569,16 @@ async function action(button) {
       }
       break
     case 'complete':
-      if (item && requireAccount()) {
+      if (item?.kind === 'tasks' && requireAccount()) {
         const done = !item.completed?.[button.dataset.occurrence]
-        await backend.complete(item, button.dataset.occurrence, done)
-        toast(done ? 'تم إنجاز المهمة' : 'أُعيدت المهمة إلى القائمة')
+        button.disabled = true
+        try {
+          await backend.complete(item, button.dataset.occurrence, done)
+        } finally {
+          button.disabled = false
+        }
+        focusControl('.agenda-panel [data-action="complete"], .agenda-panel [data-action="add"]')
+        toast(done ? (item.repeat === 'once' ? 'تم إنهاء المهمة' : 'تم إنهاء هذه المرة من المهمة') : 'أُعيدت المهمة إلى القائمة')
       }
       break
     case 'categories': {
@@ -659,7 +665,13 @@ $('#account').addEventListener('click', () => showAuth())
 $('#settings').addEventListener('click', () => showSettings().catch(error => toast(errorMessage(error))))
 document.addEventListener('fullscreenchange', () => renderDisplay(document.fullscreenElement ? 'fullscreen' : wideWeb ? 'workarea' : 'windowed'))
 desktop?.onDisplayMode?.(renderDisplay)
-desktop?.getSettings().then(options => renderDisplay(options.activeMode || (options.isFullscreen ? 'fullscreen' : 'windowed'))).catch(() => {})
+if (desktop) {
+  $('.brand').href = window.location.pathname
+  desktop.getSettings().then(options => {
+    renderDisplay(options.activeMode || (options.isFullscreen ? 'fullscreen' : 'windowed'))
+    if (options.version) $('#window-label').textContent = `معين ${options.version}${options.usingBundledDashboard ? ' · اللوحة المضمّنة' : ''}`
+  }).catch(() => {})
+}
 if (desktop?.getCity) void restoreDesktopCity().catch(() => {})
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || dialog.open) return
