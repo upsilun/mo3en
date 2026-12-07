@@ -86,9 +86,6 @@ export function countdown(milliseconds) {
   if (hours) return [durationUnit(hours, 'ساعة', 'ساعتان', 'ساعات'), minutes % 60 && `${minutes % 60} د`].filter(Boolean).join(' و')
   return minutes ? durationUnit(minutes, 'دقيقة', 'دقيقتان', 'دقائق') : 'الآن'
 }
-export function taskDue(task, key) {
-  return isRepeating(task) ? repeatOccurs(task, key) : key >= task.start && (!task.end || key <= task.end)
-}
 export const isRepeating = item => ['daily', 'weekly', 'monthly'].includes(item.repeat)
 
 function repeatWindow(item, through = '') {
@@ -131,28 +128,18 @@ export function repeatCount(item, through) {
   }
   return days
 }
-export function taskOccurrence(task, key) {
-  if (!taskDue(task, key)) return null
-  return task.repeat === 'once' ? task.end || task.start : key
-}
-export function activeTaskRows(items, today) {
-  return items.filter(item => item.kind === 'tasks').flatMap(item => {
-    const occurrence = taskOccurrence(item, today)
-    return occurrence && !item.completed?.[occurrence] ? [{ item, occurrence }] : []
-  }).sort((a, b) => a.occurrence.localeCompare(b.occurrence) || a.item.title.localeCompare(b.item.title, 'ar'))
-}
-export function adjacentOccurrence(task, day, direction) {
-  if (!isRepeating(task)) {
-    const due = task.end || task.start
+export function adjacentOccurrence(item, day, direction) {
+  if (!isRepeating(item)) {
+    const due = item.end || item.start
     return (direction < 0 ? due < day : due >= day) ? due : null
   }
-  const { start, end } = repeatWindow(task)
+  const { start, end } = repeatWindow(item)
   let date = direction < 0 ? addDays(day, -1) : day
   if (direction < 0 && end && date > end) date = end
   if (direction > 0 && date < start) date = start
   for (let offset = 0; offset < 32; offset += 1) {
     if (date < start || (end && date > end)) return null
-    if (repeatOccurs(task, date)) return date
+    if (repeatOccurs(item, date)) return date
     date = addDays(date, direction)
   }
   return null

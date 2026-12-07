@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { activeTaskRows, adjacentOccurrence, countdown, fromHijri, repeatCount, taskOccurrence, toHijri } from '../src/dates.js'
+import { adjacentOccurrence, countdown, dateKey, fromHijri, repeatCount, toHijri } from '../src/dates.js'
 import { clockPhase, nextPrayer, prayerTimes } from '../src/sky.js'
 import { pendingAlerts } from '../src/alerts.js'
+import { activeTaskRows, taskAlertOn, taskCompleted, taskDeadline, taskOnCalendar, taskRows } from '../src/tasks.js'
 import { reminderLabel, reminderOccurs, reminderPageSize, reminderRows } from '../src/reminders.js'
 
 test('أم القرى يعود إلى نفس التاريخ الميلادي ويرفض الأيام غير الموجودة', () => {
@@ -93,27 +94,57 @@ test('التكرار الشهري في يوم ٣١ ينتهي عند آخر يو
 
 test('مهمة النطاق تظهر على كل أيام الفترة وترتبط حالة إنجازها بموعد واحد', () => {
   const task = { start: '2026-12-01', end: '2026-12-05', repeat: 'once' }
-  assert.equal(taskOccurrence(task, '2026-12-03'), '2026-12-05')
-  assert.equal(taskOccurrence(task, '2026-12-06'), null)
+  assert.equal(taskDeadline(task), '2026-12-05')
+  assert.equal(taskOnCalendar(task, '2026-12-03'), true)
+  assert.equal(taskOnCalendar(task, '2026-12-06'), false)
+  assert.equal(taskAlertOn(task, '2026-12-03'), false)
+  assert.equal(taskAlertOn(task, '2026-12-05'), true)
   assert.equal(countdown(2 * 86_400_000 + 36_000_000), 'يومان و10 ساعات')
 })
 
-test('المهام الجارية تشمل النطاق الحالي والمواعيد المتكررة المستحقة وتستثني المنجز', () => {
+test('المهمة المتكررة تختفي بعد إنهائها، وإعادة فتحها تتم يدويًا حتى مع بيانات الإنجاز القديمة', () => {
   const task = (id, start, end, repeat, completed = {}) => ({ id, title: id, kind: 'tasks', start, end, repeat, completed })
   const tasks = [
-    task('range', '2026-12-01', '2026-12-07', 'once'),
+    task('range', '2026-12-01', '2026-12-07', 'weekly'),
     task('daily', '2026-12-01', '', 'daily'),
-    task('monthly', '2026-11-05', '', 'monthly'),
+    task('monthly', '2026-11-05', '', 'monthly', { task: true }),
     task('single-finished', '2026-12-05', '2026-12-05', 'once', { '2026-12-05': true }),
     task('not-started', '2026-12-06', '2026-12-08', 'once')
   ]
-  assert.deepEqual(activeTaskRows(tasks, '2026-12-05').map(row => [row.item.id, row.occurrence]), [
-    ['daily', '2026-12-05'], ['monthly', '2026-12-05'], ['range', '2026-12-07']
-  ])
-  tasks[0].completed['2026-12-07'] = true
+  assert.deepEqual(activeTaskRows(tasks, '2026-12-05').map(row => row.item.id), ['daily', 'range'])
+  tasks[0].completed.task = true
   tasks[1].completed['2026-12-05'] = true
-  assert.deepEqual(activeTaskRows(tasks, '2026-12-05').map(row => row.item.id), ['monthly'])
+  assert.deepEqual(activeTaskRows(tasks, '2026-12-06').map(row => row.item.id), ['not-started'])
+  assert.equal(taskAlertOn(tasks[1], '2026-12-06'), false)
+  assert.equal(taskRows([tasks[0]], '2026-12-05', '2026-12-06')[0].status, 'done')
+  tasks[1].completed.task = false
+  assert.equal(taskCompleted(tasks[1]), false)
+  assert.equal(taskAlertOn(tasks[1], '2026-12-06'), true)
   assert.deepEqual(activeTaskRows(tasks, '2026-12-06').map(row => row.item.id), ['daily', 'not-started'])
+})
+
+test('الموعد يبقى مفتوحًا حتى نهاية آخر يوم في النطاق حتى بعد مرور تنبيه أسبوعي', () => {
+  const weekly = { kind: 'tasks', start: '2026-12-06', end: '2026-12-12', repeat: 'weekly' }
+  const [row] = taskRows([weekly], '', '2026-12-08')
+  assert.equal(row.status, 'open')
+  assert.equal(row.deadline, '2026-12-12')
+  assert.equal(taskAlertOn(weekly, '2026-12-06'), true)
+  assert.equal(taskAlertOn(weekly, '2026-12-08'), false)
+  assert.equal(taskOnCalendar(weekly, '2026-12-08'), true)
+  const statusAt = time => taskRows([weekly], '', dateKey(new Date(time), 'Asia/Riyadh'))[0].status
+  assert.equal(statusAt('2026-12-12T23:59:59+03:00'), 'open')
+  assert.equal(statusAt('2026-12-13T00:00:00+03:00'), 'late')
+  assert.equal(taskRows([{ ...weekly, end: '' }], '', '2027-01-01')[0].status, 'open')
+})
+
+test('حدود تنبيهات المهمة لا تقصر نطاقها، وتشتق نهاية الفترات القديمة بلا تاريخ نهاية', () => {
+  const legacyWeek = { start: '2026-12-07', end: '', mode: 'week', repeat: 'daily', repeatEnd: '2026-12-09' }
+  assert.equal(taskDeadline(legacyWeek), '2026-12-12')
+  assert.equal(taskAlertOn(legacyWeek, '2026-12-09'), true)
+  assert.equal(taskAlertOn(legacyWeek, '2026-12-10'), false)
+  assert.equal(taskRows([legacyWeek], '', '2026-12-10')[0].status, 'open')
+  assert.equal(taskDeadline({ ...legacyWeek, mode: 'month' }), '2026-12-31')
+  assert.equal(taskDeadline({ ...legacyWeek, mode: 'day' }), '2026-12-09')
 })
 
 test('تتبدل صورة الساعة مع الصلاة والشروق ويشترك الفجر والمغرب في الصورة', () => {
@@ -130,15 +161,15 @@ test('التكرار الأسبوعي يراعي حدود النطاق ويحا�
   const task = { start: '2026-12-04', end: '2026-12-18', repeat: 'weekly' }
   assert.equal(adjacentOccurrence(task, '2026-12-07', 1), '2026-12-11')
   assert.equal(adjacentOccurrence(task, '2026-12-07', -1), '2026-12-04')
-  assert.equal(taskOccurrence(task, '2026-12-25'), null)
+  assert.equal(taskAlertOn(task, '2026-12-25'), false)
 })
 
 test('يشترك التذكير والمهمة في أيام الأسبوع وحدود التكرار', () => {
   const series = { id: 'weekly', start: '2026-12-01', repeat: 'weekly', repeatDays: [1, 4], repeatStart: '2026-12-04', repeatEnd: '2026-12-14', time: '10:00' }
   assert.equal(reminderOccurs(series, '2026-12-03'), false)
-  assert.equal(taskOccurrence(series, '2026-12-07'), '2026-12-07')
+  assert.equal(taskAlertOn(series, '2026-12-07'), true)
   assert.equal(reminderOccurs(series, '2026-12-10'), true)
-  assert.equal(taskOccurrence(series, '2026-12-14'), '2026-12-14')
+  assert.equal(taskAlertOn(series, '2026-12-14'), true)
   assert.equal(adjacentOccurrence(series, '2026-12-15', 1), null)
   assert.equal(repeatCount(series, '2026-12-31'), 3)
   const now = new Date('2026-12-10T10:01:00+03:00')
@@ -177,13 +208,14 @@ test('تنبيهات اليوم والغد تلقائية حسب توقيت ال
   const items = [
     { id: 'early', kind: 'reminders', start: '2026-02-22', time: '07:00' },
     { id: 'tomorrow', kind: 'reminders', start: '2026-02-23', time: '08:00' },
-    { id: 'daily', kind: 'tasks', start: '2026-02-22', repeat: 'daily', completed: { '2026-02-22': true } }
+    { id: 'daily', kind: 'tasks', start: '2026-02-22', repeat: 'daily', completed: { '2026-02-22': true } },
+    { id: 'open-task', kind: 'tasks', start: '2026-02-23', repeat: 'daily', completed: {} }
   ]
   const zone = 'Asia/Riyadh'
   const alerts = time => pendingAlerts(items, new Date(`2026-02-22T${time}:00+03:00`), zone, { alerts: false }).map(row => row.id)
   assert.deepEqual(alerts('06:59'), [])
   assert.deepEqual(alerts('07:00'), ['early:2026-02-22:today'])
-  assert.deepEqual(alerts('09:00'), ['early:2026-02-22:today', 'tomorrow:2026-02-23:tomorrow', 'daily:2026-02-23:tomorrow'])
+  assert.deepEqual(alerts('09:00'), ['early:2026-02-22:today', 'tomorrow:2026-02-23:tomorrow', 'open-task:2026-02-23:tomorrow'])
 })
 
 test('مواقيت رمضان والفارق بين الأذان والإقامة تُحسب بتوقيت موقع الصلاة', () => {

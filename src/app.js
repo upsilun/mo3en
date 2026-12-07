@@ -7,6 +7,7 @@ import afternoonArt from './afternoon.webp'
 import nightArt from './night.webp'
 import { asDate, clockParts, countdown, dateKey, formatTime, gregorian, hijriLabel } from './dates.js'
 import { pendingAlerts } from './alerts.js'
+import { taskCompleted } from './tasks.js'
 import { reminderLabel, reminderPageSize } from './reminders.js'
 import { requestSystemNotifications, sendSystemNotification } from './notifications.js'
 import { calendarMarkup, panelMarkup } from './board.js'
@@ -236,7 +237,7 @@ async function checkAlerts(now) {
   try {
     const seen = Object.fromEntries(Object.entries(readLocal(key, {})).filter(([, stamp]) => now - stamp < 14 * 86_400_000))
     const alerts = pendingAlerts(state.items, now, state.timeZone, state.preferences)
-    const titles = { tomorrow: 'مواعيد الغد', today: 'مواعيد اليوم', lead: 'مواعيد قريبة', due: 'حان الموعد' }
+    const titles = { tomorrow: 'تذكيرات الغد', today: 'تذكيرات اليوم', lead: 'مواعيد قريبة', due: 'حان الموعد' }
     const message = list => list.map(alert => alert.item.title).slice(0, 3).join('، ') + (list.length > 3 ? ` وغيرها (${list.length - 3})` : '')
     for (const [kind, title] of Object.entries(titles)) {
       const group = alerts.filter(alert => alert.kind === kind)
@@ -577,15 +578,15 @@ async function action(button) {
       break
     case 'complete':
       if (item?.kind === 'tasks' && requireAccount()) {
-        const done = !item.completed?.[button.dataset.occurrence]
+        const done = !taskCompleted(item)
         button.disabled = true
         try {
-          await backend.complete(item, button.dataset.occurrence, done)
+          await backend.complete(item.id, done)
         } finally {
           button.disabled = false
         }
         focusControl('.agenda-panel [data-action="complete"], .agenda-panel [data-action="add"]')
-        toast(done ? (item.repeat === 'once' ? 'تم إنهاء المهمة' : 'تم إنهاء هذه المرة من المهمة') : 'أُعيدت المهمة إلى القائمة')
+        toast(done ? 'تم إنهاء المهمة' : 'أُعيدت المهمة إلى القائمة')
       }
       break
     case 'categories': {

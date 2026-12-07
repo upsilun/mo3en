@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app'
 import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, connectAuthEmulator, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from 'firebase/auth'
-import { getFirestore, connectFirestoreEmulator, collection, doc, getDocFromServer, onSnapshot, setDoc, deleteDoc, updateDoc, FieldPath, deleteField } from 'firebase/firestore'
+import { getFirestore, connectFirestoreEmulator, collection, doc, getDocFromServer, onSnapshot, setDoc, deleteDoc, updateDoc, FieldPath } from 'firebase/firestore'
 import { config, preferences, useEmulators } from './storage.js'
 
 export function cloudStorageBackend(update, onError) {
@@ -51,6 +51,6 @@ export function cloudStorageBackend(update, onError) {
     put: (group, id, value) => setDoc(record(group, id), value, { merge: true }),
     updateItem: (id, value) => updateDoc(record('items', id), value),
     remove: (group, id) => deleteDoc(record(group, id)),
-    complete: (item, occurrence, done) => updateDoc(record('items', item.id), new FieldPath('completed', occurrence), done ? true : deleteField())
+    complete: (id, done) => updateDoc(record('items', id), new FieldPath('completed', 'task'), done)
   }
 }

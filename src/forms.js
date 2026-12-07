@@ -24,12 +24,13 @@ function categoryField(categories, value = '') {
   </select></label>`
 }
 
-function recurrenceFields(item, advanced) {
+function recurrenceFields(item, advanced, task = false) {
   return `<div class="form-row">
-    <label>التكرار<select name="repeat">${filterOptions(repeatNames, item?.repeat || 'once')}</select></label>
+    <label>${task ? 'تكرار التنبيه' : 'التكرار'}<select name="repeat">${filterOptions(repeatNames, item?.repeat || 'once')}</select></label>
   </div>
+  ${task ? '<p class="form-note">تتكرر التنبيهات إلى أن تنهي المهمة أو ينتهي نطاقها.</p>' : ''}
   ${advanced ? `<fieldset class="settings-group repeat-options" hidden>
-    <legend>إعدادات التكرار</legend>
+    <legend>${task ? 'إعدادات تكرار التنبيه' : 'إعدادات التكرار'}</legend>
     <div class="form-row">
       ${dateField('repeatStart', 'بداية التكرار (اختياري)', item?.repeatStart || '')}
       ${dateField('repeatEnd', 'نهاية التكرار (اختياري)', item?.repeatEnd || '')}
@@ -73,7 +74,7 @@ function taskFields(item, start, advanced) {
     <div class="task-end" ${item?.end && item.repeat !== 'once' ? 'data-existing-range' : ''}>${dateField('end', 'نهاية نطاق المهمة', item?.end || '')}</div>
   </div>
   <p class="form-note task-window"></p>
-  ${recurrenceFields(item, advanced)}`
+  ${recurrenceFields(item, advanced, true)}`
 }
 
 export function itemFormMarkup(state, item, now) {
@@ -164,7 +165,7 @@ export function enhanceItemForm(form, state) {
     show('.task-start', mode !== 'month')
     show('.task-month', mode === 'month')
     const hasRange = form.querySelector('.task-end').hasAttribute('data-existing-range')
-    show('.task-end', mode === 'custom' || (!single && (!repeatOptions || hasRange)))
+    show('.task-end', mode === 'custom' || (!single && (mode === 'day' || hasRange)))
     fields.month.required = mode === 'month'
     fields.end.required = mode === 'custom'
     const { start, end } = taskDates(fields)
@@ -179,13 +180,14 @@ function taskDates(fields) {
   const repeat = fields.repeat.value
   let start = fields.start.value
   let end = fields.end.disabled ? '' : fields.end.value
-  if (mode === 'week' && start && repeat === 'once') {
-    start = weekStart(start)
-    end = addDays(start, 6)
+  if (mode === 'week' && start) {
+    const first = weekStart(start)
+    if (repeat === 'once') start = first
+    if (repeat === 'once' || !end) end = addDays(first, 6)
   }
   if (mode === 'month' && fields.month.value) {
     start = `${fields.month.value}-01`
-    if (repeat === 'once') end = monthEnd(start)
+    if (repeat === 'once' || !end) end = monthEnd(start)
   }
   if (mode === 'day' && repeat === 'once') end = start
   return { start, end }
