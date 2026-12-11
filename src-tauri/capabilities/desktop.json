@@ -1,0 +1,15 @@
+{
+  "identifier": "desktop",
+  "description": "Desktop controls for the bundled dashboard and the official published dashboard.",
+  "webviews": ["main"],
+  "remote": { "urls": ["https://mo3en.app"] },
+  "permissions": [
+    "allow-desktop-settings",
+    "allow-save-desktop-settings",
+    "allow-set-display-mode",
+    "allow-window-control",
+    "allow-desktop-city",
+    "allow-save-desktop-city",
+    "allow-desktop-notify"
+  ]
+}

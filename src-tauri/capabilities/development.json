@@ -1,0 +1,15 @@
+{
+  "identifier": "development",
+  "description": "Desktop bridge for the local Vite development dashboard.",
+  "webviews": ["main"],
+  "remote": { "urls": ["http://127.0.0.1:5173"] },
+  "permissions": [
+    "allow-desktop-settings",
+    "allow-save-desktop-settings",
+    "allow-set-display-mode",
+    "allow-window-control",
+    "allow-desktop-city",
+    "allow-save-desktop-city",
+    "allow-desktop-notify"
+  ]
+}

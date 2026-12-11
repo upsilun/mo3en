@@ -1,0 +1,4 @@
+{
+  "identifier": "app.mo3en.planner.dev",
+  "app": { "security": { "capabilities": ["desktop", "development"], "csp": null } }
+}

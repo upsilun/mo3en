@@ -1,0 +1,5 @@
+{
+  "identifier": "app.mo3en.planner.local",
+  "build": { "beforeDevCommand": "npm run local" },
+  "app": { "security": { "capabilities": ["desktop", "development"], "csp": null } }
+}

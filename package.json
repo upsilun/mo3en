@@ -1,6 +1,6 @@
 {
   "name": "mo3en",
-  "version": "1.8.2",
+  "version": "2.0.0",
   "description": "معين — لوحة لتنظيم اليوم",
   "author": "معين",
   "private": true,
@@ -8,15 +8,14 @@
   "engines": {
     "node": "22.x"
   },
-  "main": "desktop/main.cjs",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "local": "node scripts/local.mjs",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "desktop": "npm run build && electron .",
-    "desktop:local": "electron . --local",
-    "desktop:package": "npm run build && electron-builder --win portable",
+    "desktop": "tauri dev --config src-tauri/dev.conf.json",
+    "desktop:local": "tauri dev --config src-tauri/local.conf.json",
+    "desktop:package": "tauri build --bundles nsis",
     "check": "node --test"
   },
   "dependencies": {
@@ -25,25 +24,7 @@
     "lucide": "npm:lucide-static@^0.468.0"
   },
   "devDependencies": {
-    "electron": "^42.0.0",
-    "electron-builder": "^26.0.0",
+    "@tauri-apps/cli": "^2.12.0",
     "vite": "^7.0.0"
-  },
-  "build": {
-    "appId": "app.mo3en.planner",
-    "productName": "Mo3en",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "dist/**/*",
-      "desktop/**/*",
-      "package.json"
-    ],
-    "win": {
-      "icon": "desktop/icon.ico",
-      "signAndEditExecutable": false,
-      "target": "portable"
-    }
   }
 }
