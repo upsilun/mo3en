@@ -67,6 +67,10 @@ fn current_mode(window: &WebviewWindow) -> Result<DisplayMode, String> {
 
 fn apply_mode(window: &WebviewWindow, mode: DisplayMode) -> Result<(), String> {
     if mode == DisplayMode::Fullscreen {
+        // Windows restores the window placement captured on entry to fullscreen.
+        if window.is_maximized().map_err(message)? {
+            window.unmaximize().map_err(message)?;
+        }
         return window.set_fullscreen(true).map_err(message);
     }
     if window.is_fullscreen().map_err(message)? {
