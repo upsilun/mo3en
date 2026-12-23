@@ -25,11 +25,11 @@ export function taskAlertOn(task, day) {
   return isRepeating(task) ? repeatOccurs(task, day) : day === deadline
 }
 
-export function taskRows(records, selected, today) {
+export function taskRows(records, selected, today, includeDone = false) {
   const priority = { open: 0, late: 1, done: 2 }
   return records.flatMap(item => {
     const done = taskCompleted(item)
-    if (selected ? !taskOnCalendar(item, selected) : done) return []
+    if (selected ? !taskOnCalendar(item, selected) : done && !includeDone) return []
     const deadline = taskDeadline(item)
     const status = done ? 'done' : deadline && deadline < today ? 'late' : 'open'
     return [{ item, deadline, occurrence: deadline || item.start, status }]
@@ -37,6 +37,13 @@ export function taskRows(records, selected, today) {
     priority[a.status] - priority[b.status] || (a.status === 'late'
       ? b.occurrence.localeCompare(a.occurrence) : a.occurrence.localeCompare(b.occurrence))
   ))
+}
+
+export function taskColumn(row, today) {
+  if (row.status !== 'open') return 'past'
+  if (row.item.start <= today) return 'today'
+  if (row.item.start === addDays(today, 1)) return 'tomorrow'
+  return 'upcoming'
 }
 
 export function activeTaskRows(items, today) {

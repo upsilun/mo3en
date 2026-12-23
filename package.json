@@ -1,6 +1,6 @@
 {
   "name": "mo3en",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "معين — لوحة لتنظيم اليوم",
   "author": "معين",
   "private": true,
@@ -16,12 +16,25 @@
     "desktop": "tauri dev --config src-tauri/dev.conf.json",
     "desktop:local": "tauri dev --config src-tauri/local.conf.json",
     "desktop:package": "tauri build --bundles nsis",
+    "mcp": "node mcp/server.mjs",
+    "mcp:login": "node mcp/login.mjs",
+    "mcp:logout": "node mcp/login.mjs --logout",
     "check": "node --test"
   },
   "dependencies": {
     "@fontsource-variable/rubik": "^5.2.0",
+    "@inquirer/prompts": "^7.10.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@napi-rs/keyring": "^1.3.0",
+    "@tiptap/core": "^3.35.3",
+    "@tiptap/extension-list": "^3.35.3",
+    "@tiptap/markdown": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
+    "dompurify": "^3.5.2",
     "firebase": "^12.0.0",
-    "lucide": "npm:lucide-static@^0.468.0"
+    "lucide": "npm:lucide-static@^0.468.0",
+    "marked": "^17.0.6",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.12.0",

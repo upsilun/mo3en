@@ -1,5 +1,6 @@
 import { addDays, asDate, dateKey, formatTime, fromHijri, gregorian, monthEnd, toHijri, weekStart } from './dates.js'
 import { colorStyle, escaped as e, icon, repeatNames } from './ui.js'
+import { categoriesFor, importableCategories } from './categories.js'
 
 const option = (value, label, current) => `<option value="${e(value)}" ${value === current ? 'selected' : ''}>${e(label)}</option>`
 const filterOptions = (options, current) => Object.entries(options).map(([value, label]) => option(value, label, current)).join('')
@@ -17,11 +18,17 @@ export const actionRow = (label, id) => `<div class="form-actions">
   <button type="button" class="button" data-action="close">إلغاء</button><button type="submit" class="button primary">${label}</button>
 </div>`
 
-function categoryField(categories, value = '') {
+function categoryField(state, kind, value = '') {
+  const categories = categoriesFor(state, kind)
+  const available = importableCategories(state, kind)
   return `<label>التصنيف<select name="category">
     ${option('', 'بدون تصنيف', value)}
     ${categories.map(category => option(category.id, category.title, value)).join('')}
-  </select></label>`
+  </select></label>
+  ${available.length ? `<details class="category-import">
+    <summary>استيراد من ${kind === 'tasks' ? 'التذكيرات' : 'المهام'} ${icon('chevron-down')}</summary>
+    <div class="chips">${available.map(category => `<button type="button" class="chip" data-colored data-action="import-category" data-id="${e(category.id)}" ${colorStyle(category)}>${icon('plus')}${e(category.title)}</button>`).join('')}</div>
+  </details>` : ''}`
 }
 
 function recurrenceFields(item, advanced, task = false) {
@@ -84,7 +91,7 @@ export function itemFormMarkup(state, item, now) {
   return `<form class="form" data-form="${task ? 'task' : 'reminder'}" data-id="${e(item?.id || '')}">
     <label>العنوان<input name="title" maxlength="120" required placeholder="${task ? 'ماذا تريد أن تنجز؟' : 'بماذا تريد أن تتذكّر؟'}" value="${e(item?.title || '')}"></label>
     ${task ? taskFields(item, start, advanced) : reminderFields(item, start, advanced)}
-    ${categoryField(state.categories, item?.category)}
+    ${categoryField(state, task ? 'tasks' : 'reminders', item?.category)}
     <button type="button" class="text-button" data-action="categories" data-return="${e(item?.id || 'new')}">${icon('plus')} إدارة التصنيفات</button>
     ${errorField}${actionRow('حفظ', item?.id)}
   </form>`

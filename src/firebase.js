@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app'
 import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, connectAuthEmulator, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from 'firebase/auth'
-import { getFirestore, connectFirestoreEmulator, collection, doc, getDocFromServer, onSnapshot, setDoc, deleteDoc, updateDoc, FieldPath } from 'firebase/firestore'
+import { getFirestore, connectFirestoreEmulator, collection, doc, getDocFromServer, onSnapshot, setDoc, deleteDoc, updateDoc, FieldPath, increment, runTransaction } from 'firebase/firestore'
 import { config, preferences, useEmulators } from './storage.js'
 
 export function cloudStorageBackend(update, onError) {
@@ -17,23 +17,25 @@ export function cloudStorageBackend(update, onError) {
     for (const stop of cleanup) stop()
     cleanup = []
     if (!user) {
-      update({ items: [], categories: [], preferences, recurrenceReady: false, user: null })
+      update({ items: [], categories: [], notes: [], preferences, recurrenceReady: false, user: null })
       return
     }
-    const state = { items: [], categories: [], preferences, recurrenceReady: false, user }
+    const state = { items: [], categories: [], notes: [], preferences, recurrenceReady: false, user }
     update({ ...state })
     getDocFromServer(doc(groupRef(user.uid, 'features'), 'recurrence')).then(() => {
       if (auth.currentUser?.uid !== user.uid) return
       state.recurrenceReady = true
       update({ ...state })
     }).catch(() => {})
-    for (const group of ['items', 'categories']) {
+    for (const group of ['items', 'categories', 'notes']) {
       cleanup.push(onSnapshot(groupRef(user.uid, group), snapshot => {
+        if (auth.currentUser?.uid !== user.uid) return
         state[group] = snapshot.docs.map(record => ({ ...record.data(), id: record.id }))
         update({ ...state })
       }, onError))
     }
     cleanup.push(onSnapshot(doc(groupRef(user.uid, 'preferences'), 'main'), snapshot => {
+      if (auth.currentUser?.uid !== user.uid) return
       state.preferences = { ...preferences, ...snapshot.data() }
       update({ ...state })
     }, onError))
@@ -50,6 +52,19 @@ export function cloudStorageBackend(update, onError) {
     signOut: () => signOut(auth),
     put: (group, id, value) => setDoc(record(group, id), value, { merge: true }),
     updateItem: (id, value) => updateDoc(record('items', id), value),
+    openNote: id => updateDoc(record('notes', id), { opens: increment(1) }),
+    saveNote: (id, value, original) => {
+      const reference = record('notes', id)
+      return runTransaction(db, async transaction => {
+        const current = await transaction.get(reference)
+        if (current.data()?.updatedAt !== original?.updatedAt) {
+          throw new Error('تغيّرت الملاحظة في جلسة أخرى. انسخ تعديلاتك وافتح الملاحظة من جديد.')
+        }
+        const updatedAt = Math.max(Date.now(), (original?.updatedAt ?? 0) + 1)
+        if (original) transaction.update(reference, { ...value, updatedAt })
+        else transaction.set(reference, { ...value, updatedAt, opens: 0 })
+      })
+    },
     remove: (group, id) => deleteDoc(record(group, id)),
     complete: (id, done) => updateDoc(record('items', id), new FieldPath('completed', 'task'), done)
   }

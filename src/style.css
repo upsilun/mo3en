@@ -189,7 +189,7 @@ h1 { font-size: clamp(2.1rem, 6.5vw, 4.45rem); line-height: 1.08; letter-spacing
 .entry.category-outline, .ongoing-task.category-outline { border-color: color-mix(in srgb, var(--category) 81%, var(--muted)); }
 .entry[data-emphasis="next"] .item-title { font-size: clamp(1.5rem, 3.5vw, 1.89rem); }
 .entry[data-emphasis="next"] .item-timing { font-size: clamp(1.35rem, 4.3vw, 1.95rem); }
-.entry[data-emphasis="recent"] { min-height: 75px; padding-block: 9px; opacity: .75; }
+.entry[data-emphasis="recent"] { width: 97%; justify-self: center; min-height: 75px; padding-block: 9px; opacity: .75; }
 .entry[data-emphasis="recent"]:hover, .entry[data-emphasis="recent"]:focus-within { opacity: 1; }
 .entry[data-emphasis="recent"] .item-icon { width: 33px; height: 33px; }
 .entry[data-emphasis="recent"] .item-title, .entry[data-emphasis="recent"] .item-timing { font-size: 1.06rem; }

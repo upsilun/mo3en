@@ -1,5 +1,8 @@
 import '@fontsource-variable/rubik'
 import './style.css'
+import './planner.css'
+import { categoriesFor, importableCategories, otherKind, nextColor } from './categories.js'
+import { notesPanel, noteForm, mountEditor } from './notes.js'
 import dawnArt from './weather.webp'
 import morningArt from './morning.webp'
 import noonArt from './noon.webp'
@@ -15,7 +18,7 @@ import { actionRow, categoryFormMarkup, checkField, enhanceItemForm, errorField,
 import { config, preferences, readLocal, useEmulators } from './storage.js'
 import { cloudStorageBackend } from './firebase.js'
 import { cities, clockPhase, currentCity, getPrayers, getWeather, nextPrayer } from './sky.js'
-import { categoryColor, colors, escaped as e, hydrateIcons, icon } from './ui.js'
+import { categoryColor, escaped as e, hydrateIcons, icon } from './ui.js'
 
 const $ = selector => document.querySelector(selector)
 const dialog = $('#dialog')
@@ -37,7 +40,8 @@ let cityVersion = 0
 const cityName = () => location.name === 'الرياض · الموقع الافتراضي' ? 'الرياض' : location.name
 const knownZone = () => location.timeZone || cities.find(city => city.name === cityName())?.timeZone
 const state = {
-  items: [], categories: [], user: null, tab: 'reminders', pastLimit: 1, selected: '', categoryIds: [], calendarTasks: false,
+  items: [], categories: [], notes: [], user: null, tab: 'reminders', pastLimit: 1, selected: '', categoryIds: [], calendarTasks: false,
+  taskView: readLocal('mo3en.taskView', 'list'),
   timeZone: knownZone(), month: dateKey(new Date(), knownZone()).slice(0, 7), preferences: { ...preferences },
   formatTime: date => formatTime(date, state.preferences.hour24, state.timeZone)
 }
@@ -46,6 +50,9 @@ let currentDay = ''
 let lastMinute = -1
 let toastTimer
 let categoryReturn = null
+let noteEditor = null
+let originalNote = null
+let categoryFilters = {}
 let dialogVersion = 0
 let lastWeatherRefresh = 0
 let showPrayerSchedule = false
@@ -71,7 +78,7 @@ function toast(message) {
 function renderPanel() {
   const next = document.createElement('div')
   next.className = 'agenda-panel'
-  next.innerHTML = panelMarkup(state, new Date())
+  next.innerHTML = state.tab === 'notes' ? notesPanel(state.notes) : panelMarkup(state, new Date())
   stage.replaceChildren(next)
 }
 
@@ -97,11 +104,15 @@ function renderTheme() {
 
 function updateState(data) {
   if (state.user?.uid !== data.user?.uid) {
+    if (state.user && dialog.open) dialog.close()
+    categoryFilters = {}
+    categoryReturn = null
     Object.assign(state, { selected: '', categoryIds: [], pastLimit: 1, month: dateKey(new Date(), state.timeZone).slice(0, 7) })
     lastMinute = -1
   }
   Object.assign(state, data)
-  state.categoryIds = state.categoryIds.filter(id => state.categories.some(category => category.id === id))
+  const categories = categoriesFor(state, state.tab)
+  state.categoryIds = state.categoryIds.filter(id => categories.some(category => category.id === id))
   renderAccount()
   renderTheme()
   if (!state.user) {
@@ -117,7 +128,10 @@ function updateState(data) {
 
 function changeTab(tab) {
   if (state.tab === tab) return
+  categoryFilters[state.tab] = state.categoryIds
   state.tab = tab
+  const categories = categoriesFor(state, tab)
+  state.categoryIds = (categoryFilters[tab] || []).filter(id => categories.some(category => category.id === id))
   state.pastLimit = 1
   for (const button of document.querySelectorAll('[data-tab]')) {
     const selected = button.dataset.tab === tab
@@ -126,6 +140,7 @@ function changeTab(tab) {
   }
   stage.setAttribute('aria-labelledby', `tab-${tab}`)
   renderPanel()
+  renderCalendar()
 }
 
 function updateClock(now) {
@@ -255,7 +270,36 @@ async function checkAlerts(now) {
   }
 }
 
+function disposeEditor() {
+  noteEditor?.destroy()
+  noteEditor = null
+  originalNote = null
+}
+
+dialog.addEventListener('close', () => {
+  if (!dialog.open) disposeEditor()
+})
+
+async function showNote(note) {
+  if (!requireAccount()) return
+  openDialog(note ? 'تعديل الملاحظة' : 'ملاحظة جديدة', noteForm(note))
+  originalNote = note
+  const form = body.querySelector('form')
+  const save = form.querySelector('[type="submit"]')
+  save.disabled = true
+  if (note) void backend.openNote(note.id).catch(error => toast(errorMessage(error)))
+  try {
+    const editor = await mountEditor(form)
+    if (!form.isConnected || !dialog.open) { editor?.destroy(); return }
+    noteEditor = editor
+    save.disabled = false
+  } catch {
+    form.querySelector('.form-error').textContent = 'تعذّر تحميل المحرر. أعد فتح الملاحظة.'
+  }
+}
+
 function openDialog(title, markup) {
+  disposeEditor()
   dialogVersion += 1
   body.innerHTML = `<div class="dialog-heading"><h2 id="dialog-title">${e(title)}</h2><button type="button" class="icon-button" data-action="close" aria-label="إغلاق">${icon('x')}</button></div>${markup}`
   dialog.setAttribute('aria-labelledby', 'dialog-title')
@@ -282,7 +326,7 @@ function showItem(item = null, draft = null) {
 }
 
 function showCategories() {
-  openDialog('التصنيفات', categoryFormMarkup(state.categories))
+  openDialog(state.tab === 'tasks' ? 'تصنيفات المهام' : 'تصنيفات التذكيرات', categoryFormMarkup(categoriesFor(state, state.tab)))
 }
 
 function closeDialog() {
@@ -448,6 +492,16 @@ async function submit(form) {
   const id = form.dataset.id
   const current = state.items.find(item => item.id === id)
   switch (kind) {
+    case 'note': {
+      const title = fields.title.value.trim()
+      if (!title) throw new Error('اكتب عنوان الملاحظة أولًا.')
+      if (!noteEditor) throw new Error('انتظر تحميل المحرر.')
+      const markdown = noteEditor.markdown()
+      if (markdown.length > 50000) throw new Error('الحد الأقصى للملاحظة 50000 حرف.')
+      await backend.saveNote(id || crypto.randomUUID(), { title, markdown, size: fields.size.value }, originalNote)
+      toast('تم حفظ الملاحظة')
+      break
+    }
     case 'reminder':
     case 'task': {
       const value = itemValue(form, current, dateKey(new Date(), state.timeZone))
@@ -459,12 +513,9 @@ async function submit(form) {
     case 'category': {
       const title = fields.title.value.trim()
       if (!title) throw new Error('اكتب اسم التصنيف أولًا.')
-      if (state.categories.some(category => category.title === title)) throw new Error('هذا التصنيف موجود بالفعل.')
-      const used = new Set(state.categories.map(categoryColor))
-      const unused = colors.filter(color => !used.has(color))
-      const palette = unused.length ? unused : colors
+      if (categoriesFor(state, state.tab).some(category => category.title === title)) throw new Error('هذا التصنيف موجود بالفعل.')
       const id = crypto.randomUUID()
-      await backend.put('categories', id, { title, color: palette[Math.floor(Math.random() * palette.length)] })
+      await backend.put('categories', id, { title, kind: state.tab, color: nextColor(state.categories) })
       if (categoryReturn) categoryReturn.draft.category = id
       closeDialog()
       toast('تمت إضافة التصنيف')
@@ -484,7 +535,9 @@ async function submit(form) {
       break
     }
     case 'delete':
-      await backend.remove(form.dataset.group, id)
+      if (form.dataset.group === 'categories' && categoriesFor(state, otherKind(state.tab)).some(category => category.id === id)) {
+        await backend.put('categories', id, { kind: otherKind(state.tab) })
+      } else await backend.remove(form.dataset.group, id)
       if (form.dataset.group === 'categories') { showCategories(); toast('تم حذف التصنيف'); return }
       toast('تم الحذف')
       break
@@ -553,6 +606,36 @@ async function action(button) {
   const { action, id, date } = button.dataset
   const item = state.items.find(record => record.id === id)
   switch (action) {
+    case 'note-new': await showNote(); break
+    case 'note-open': {
+      const note = state.notes.find(record => record.id === id)
+      if (note) await showNote(note)
+      break
+    }
+    case 'task-view':
+      state.taskView = button.dataset.view
+      localStorage.setItem('mo3en.taskView', JSON.stringify(state.taskView))
+      renderPanel()
+      focusControl(`[data-view="${state.taskView}"]`)
+      break
+    case 'import-category': {
+      const source = importableCategories(state, state.tab).find(category => category.id === id)
+      if (!source) break
+      const form = button.closest('form')
+      const newId = crypto.randomUUID()
+      button.disabled = true
+      try {
+        await backend.put('categories', newId, { kind: state.tab, title: source.title, color: categoryColor(source) })
+        if (!form.isConnected) break
+        form.elements.category.add(new Option(source.title, newId, false, true))
+        form.elements.category.dispatchEvent(new Event('change', { bubbles: true }))
+        const details = button.closest('details')
+        button.remove()
+        if (!details.querySelector('button')) details.remove()
+        toast('تم استيراد التصنيف')
+      } finally { button.disabled = false }
+      break
+    }
     case 'add': showItem(); break
     case 'edit': if (item) showItem(item); break
     case 'filter':
@@ -599,7 +682,27 @@ async function action(button) {
       showCategories()
       break
     }
-    case 'confirm-delete': if (item) showDelete('items', item); break
+    case 'confirm-delete':
+      if (originalNote) {
+        body.querySelector('.note-confirm').hidden = false
+        body.querySelector('.form-actions').hidden = true
+        focusControl('[data-action="cancel-note-delete"]')
+      } else if (item) showDelete('items', item)
+      break
+    case 'cancel-note-delete':
+      body.querySelector('.note-confirm').hidden = true
+      body.querySelector('.form-actions').hidden = false
+      break
+    case 'delete-note':
+      if (originalNote) {
+        button.disabled = true
+        try {
+          await backend.remove('notes', originalNote.id)
+          if (button.isConnected) dialog.close()
+          toast('تم حذف الملاحظة')
+        } finally { button.disabled = false }
+      }
+      break
     case 'confirm-category': {
       const category = state.categories.find(record => record.id === id)
       if (category) showDelete('categories', category)
@@ -615,6 +718,7 @@ async function action(button) {
     }
     case 'day':
     case 'today':
+      if (state.tab === 'notes') changeTab(state.calendarTasks ? 'tasks' : 'reminders')
       state.selected = action === 'today' ? dateKey(new Date(), state.timeZone) : state.selected === date ? '' : date
       state.pastLimit = 1
       if (state.selected) state.month = state.selected.slice(0, 7)
@@ -712,7 +816,10 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) tick
 $('.section-switch').addEventListener('keydown', event => {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
   event.preventDefault()
-  const tab = event.key === 'Home' ? 'reminders' : event.key === 'End' ? 'tasks' : state.tab === 'tasks' ? 'reminders' : 'tasks'
+  const tabs = [...document.querySelectorAll('[data-tab]')].map(button => button.dataset.tab)
+  const offset = event.key === 'ArrowLeft' ? 1 : -1
+  const tab = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs.at(-1)
+    : tabs[(tabs.indexOf(state.tab) + offset + tabs.length) % tabs.length]
   changeTab(tab)
   $(`#tab-${tab}`).focus()
 })
