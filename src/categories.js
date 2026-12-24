@@ -1,5 +1,12 @@
 export const otherKind = kind => kind === 'tasks' ? 'reminders' : 'tasks'
 
+export function visibleInCategory(state, item) {
+  const kind = item.kind || 'notes'
+  if (state.tab !== 'notes' && state.categoryIds?.length) return state.categoryIds.includes(item.category)
+  if (kind === 'notes' && state.categoryIds?.length) return state.categoryIds.includes(item.category)
+  return !state.excluded?.[kind]?.includes(item.category)
+}
+
 const previousColors = ['#9d87cc', '#7ca698', '#d7a17a', '#769bd3', '#cc8798', '#929c6f', '#b48cc0', '#669eae',
   '#c5a45d', '#b47961', '#648caa', '#a689ad', '#669786', '#b9a574', '#cb8e82', '#878ebd']
 const colors = ['#e33b42', '#f28524', '#a7653f', '#ae45d4', '#df489b', '#44a332', '#285fd9', '#00a5c1',

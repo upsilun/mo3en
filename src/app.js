@@ -12,7 +12,10 @@ import dawnArt from './weather.webp'
 import morningArt from './morning.webp'
 import noonArt from './noon.webp'
 import afternoonArt from './afternoon.webp'
-import nightArt from './night.webp'
+import nightArt from './night-sky.webp'
+import { paintClockMoon } from './moon.js'
+import { expandedCalendar, refreshCalendar, dismissCalendar } from './almanac.js'
+import './almanac.css'
 import { asDate, clockParts, countdown, dateKey, formatTime, gregorian, hijriLabel } from './dates.js'
 import { pendingAlerts } from './alerts.js'
 import { taskCompleted } from './tasks.js'
@@ -49,7 +52,7 @@ const state = {
   items: [], categories: [], notes: [], user: null, tab: 'reminders', pastLimit: 1, selected: '', categoryIds: [], calendarTasks: false,
   taskView: readLocal('mo3en.taskView', 'list'),
   journal: 'notes', goals: [], goalGroups: [], incoming: [], outgoing: [],
-  taskVisibility: { done: true, late: true, ...readLocal('mo3en.taskVisibility', {}) },
+  excluded: {}, taskVisibility: { late: true, ...readLocal('mo3en.taskVisibility', {}), done: false },
   timeZone: knownZone(), month: dateKey(new Date(), knownZone()).slice(0, 7), preferences: { ...preferences },
   formatTime: date => formatTime(date, state.preferences.hour24, state.timeZone)
 }
@@ -122,6 +125,9 @@ function renderTheme() {
 
 function updateState(data) {
   if (state.user?.uid !== data.user?.uid) {
+    dismissCalendar()
+    state.excluded = data.user ? readLocal('mo3en.excluded.' + data.user.uid, {}) : {}
+    state.taskVisibility.done = false
     if (state.user && dialog.open) dialog.close()
     categoryFilters = {}
     categoryReturn = null
@@ -153,6 +159,7 @@ function updateState(data) {
   }
   renderPanel()
   renderCalendar()
+  refreshCalendar()
   tick()
   void checkAlerts(new Date())
 }
@@ -183,6 +190,7 @@ function updateClock(now) {
   $('#clock-hijri').textContent = hijriLabel(now, state.timeZone)
   $('#clock-gregorian').textContent = gregorian(now, { day: 'numeric', month: 'long', year: 'numeric', timeZone: state.timeZone })
   const phase = clockPhase(now, prayers, state.timeZone)
+  paintClockMoon(clock, phase, now, location.latitude)
   if (clock.dataset.phase !== phase) {
     clock.dataset.phase = phase
     clock.style.setProperty('--clock-art', `url("${clockArt[phase]}")`)
@@ -225,6 +233,7 @@ async function refreshSky() {
         if (zone !== state.timeZone) {
           state.timeZone = zone
           renderPanel()
+          refreshCalendar()
           lastMinute = -1
         }
         if (location.timeZone !== state.timeZone) {
@@ -266,6 +275,7 @@ function tick() {
     if (state.month === currentDay.slice(0, 7)) state.month = today.slice(0, 7)
     currentDay = today
     renderCalendar()
+    refreshCalendar()
     renderPanel()
   }
   updateReminderTimers(now, today)
@@ -406,7 +416,7 @@ function showItem(item = null, draft = null) {
 function showCategories() {
   const privateOnly = Boolean(categoryReturn?.item)
   const categories = categoriesFor(state, state.tab).filter(c => !privateOnly || !c.shared)
-  openDialog('تصنيفات ' + kindNames[state.tab], categoryFormMarkup(categories, privateOnly))
+  openDialog('تصنيفات ' + kindNames[state.tab], categoryFormMarkup(categories, privateOnly, state.excluded[state.tab]))
   const toggle = body.querySelector('[name=shared]')
   if (toggle) toggle.onchange = () => { body.querySelector('[data-shared-info]').hidden = !toggle.checked }
 }
@@ -815,6 +825,7 @@ async function action(button) {
       state.taskVisibility[key] = !state.taskVisibility[key]
       localStorage.setItem('mo3en.taskVisibility', JSON.stringify(state.taskVisibility))
       renderPanel()
+      renderCalendar()
       focusControl(`[data-action="task-visibility"][data-status="${key}"]`)
       break
     }
@@ -844,6 +855,19 @@ async function action(button) {
     }
     case 'add': showItem(); break
     case 'edit': if (item) showItem(item); break
+    case 'exclude': {
+      const hidden = new Set(state.excluded[state.tab] || [])
+      if (hidden.has(id)) hidden.delete(id)
+      else hidden.add(id)
+      state.excluded[state.tab] = [...hidden]
+      localStorage.setItem('mo3en.excluded.' + state.user.uid, JSON.stringify(state.excluded))
+      state.categoryIds = state.categoryIds.filter(key => key !== id)
+      button.setAttribute('aria-pressed', String(hidden.has(id)))
+      button.innerHTML = hidden.has(id) ? icon('eye-off') + ' إظهار' : icon('eye') + ' إخفاء'
+      renderPanel()
+      renderCalendar()
+      break
+    }
     case 'filter':
       state.categoryIds = !id ? [] : state.categoryIds.includes(id)
         ? state.categoryIds.filter(category => category !== id) : [...state.categoryIds, id]
@@ -914,6 +938,13 @@ async function action(button) {
       if (category) showDelete('categories', category)
       break
     }
+    case 'calendar-expand':
+    case 'moon-info':
+      expandedCalendar(state, location, action === 'moon-info', item => {
+        changeTab(item.kind)
+        showItem(item)
+      })
+      break
     case 'month': {
       const month = asDate(`${state.month}-01`)
       month.setMonth(month.getMonth() + Number(button.dataset.delta))
@@ -992,7 +1023,7 @@ if (desktop) {
 }
 if (desktop?.getCity) void restoreDesktopCity().catch(() => {})
 document.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || dialog.open) return
+  if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return
   if (displayMenu.open) {
     displayMenu.open = false
     displayMenu.querySelector('summary').focus()

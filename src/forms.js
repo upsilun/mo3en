@@ -237,13 +237,14 @@ export function itemValue(form, old, today) {
   return { ...shared, kind: 'reminders', start, calendar, time: fields.time.value, type: fields.type.value.trim(), ...recurrenceValue(fields, old, start) }
 }
 
-export function categoryFormMarkup(categories, privateOnly = false) {
+export function categoryFormMarkup(categories, privateOnly = false, excluded = []) {
   return `<form class="form" data-form="category">
     <label>اسم التصنيف<input name="title" maxlength="32" required placeholder="مثل الجامعة أو مشاريع"></label>
     ${privateOnly ? '' : `<label class="toggle"><input type="checkbox" name="shared"> ${icon('users')} تصنيف مشترك</label>
     <p class="form-note" data-shared-info hidden>يبدأ التصنيف فارغًا. ادعُ الأعضاء بعد الإنشاء من إدارة التصنيفات.</p>`}
-    ${categories.length ? `<div class="category-list">${categories.map(category => `
+    ${categories.length ? `<p class="form-note">الإخفاء يستثني التصنيف من «الكل» والتقويم فقط. تظل التنبيهات مفعّلة.</p><div class="category-list">${categories.map(category => `
       <div class="category-row"><span class="category-tag" ${colorStyle(category)}>${e(category.title)}</span>
+        <button type="button" class="text-button" data-action="exclude" data-id="${e(category.id)}" aria-pressed="${excluded.includes(category.id)}">${excluded.includes(category.id) ? icon('eye-off') + ' إظهار' : icon('eye') + ' إخفاء'}</button>
         ${category.shared ? `<button class="text-button" type="button" data-action="members" data-id="${e(category.id)}">${icon('users')} الأعضاء</button>` :
           `<button class="icon-button danger" type="button" data-action="confirm-category" data-id="${e(category.id)}" title="حذف" aria-label="حذف ${e(category.title)}">${icon('trash-2')}</button>`}</div>`).join('')}</div>` : ''}
     ${errorField}${actionRow('إضافة تصنيف')}

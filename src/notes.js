@@ -4,7 +4,7 @@ import { gregorian } from './dates.js'
 import { escaped as e, icon, colorStyle } from './ui.js'
 import { actionRow, categoryField, errorField } from './forms.js'
 import { categoryChips } from './board.js'
-import { categoriesFor } from './categories.js'
+import { categoriesFor, visibleInCategory } from './categories.js'
 import { goalsMarkup } from './goals.js'
 import { emojis, noteEmoji, singleEmoji } from './note-emoji.js'
 import { linkControls, relatedMarkup } from './note-links.js'
@@ -72,20 +72,21 @@ function noteContent(note) {
 
 export function notesPanel(state) {
   const goals = state.journal === 'goals'
-  const heading = `<div class="panel-heading">
-    <div class="view-options" role="group" aria-label="المفكرة والأهداف">
-      <button class="text-button" type="button" data-action="journal" data-view="notes" aria-pressed="${!goals}">${icon('notebook-pen')} ملاحظات</button>
-      <button class="text-button" type="button" data-action="journal" data-view="goals" aria-pressed="${goals}">${icon('target')} أهداف</button>
+  const heading = `<div class="journal-tabs" role="group" aria-label="المفكرة والأهداف">
+      <button type="button" data-action="journal" data-view="notes" aria-pressed="${!goals}">${icon('notebook-pen')} الملاحظات</button>
+      <button type="button" data-action="journal" data-view="goals" aria-pressed="${goals}">${icon('target')} الأهداف</button>
     </div>
+  <div class="panel-heading journal-heading">
+    ${goals ? `<button type="button" class="text-button" data-action="group-new">${icon('folder-plus')} مجموعة جديدة</button>` : ''}
     <button type="button" data-action="${goals ? 'goal-new' : 'note-new'}" class="button primary create-action">${icon('plus')}${goals ? 'هدف جديد' : 'ملاحظة جديدة'}</button>
   </div>`
   if (goals) return heading + goalsMarkup(state)
   const categories = categoriesFor(state, 'notes')
   const byId = new Map(categories.map(category => [category.id, category]))
-  const sorted = state.notes.filter(note => !state.categoryIds.length || state.categoryIds.includes(note.category))
+  const sorted = state.notes.filter(note => visibleInCategory(state, note))
     .sort((a, b) => b.opens - a.opens || sizeRank[b.size] - sizeRank[a.size]
     || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id))
-  return `${heading}<div class="filters">${categoryChips(categories, state.categoryIds)}</div>
+  return `${heading}<div class="filters">${categoryChips(categories, state.categoryIds, state.excluded?.notes)}</div>
   <div class="notes-grid">${sorted.map(note => {
     const category = byId.get(note.category)
     return `<article class="note-card" data-size="${note.size}" ${category ? colorStyle(category) : ''}>

@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from 'vite'
 import { resolve } from 'node:path'
+import orbit from './api/orbit.js'
 
 export default defineConfig(({ command, mode }) => {
   const required = ['API_KEY', 'AUTH_DOMAIN', 'PROJECT_ID', 'APP_ID'].map(key => `VITE_FIREBASE_${key}`)
@@ -10,7 +11,22 @@ export default defineConfig(({ command, mode }) => {
   }
   return {
     base: './',
-    optimizeDeps: { include: ['marked', 'dompurify', '@tiptap/core', '@tiptap/starter-kit', '@tiptap/markdown', '@tiptap/extension-list'] },
+    worker: {
+      format: 'es',
+      // Only the JavaScript SGP4 functions are needed. Skip the optional Node/WASM runtime.
+      rollupOptions: { treeshake: { moduleSideEffects: id => !id.includes('/satellite.js/') } }
+    },
+    plugins: [{
+      name: 'dev-orbit',
+      configureServer(server) {
+        server.middlewares.use('/api/orbit', async (req, res) => {
+          const response = await orbit.fetch(req)
+          res.writeHead(response.status, Object.fromEntries(response.headers))
+          res.end(await response.text())
+        })
+      }
+    }],
+    optimizeDeps: { include: ['satellite.js', 'marked', 'dompurify', '@tiptap/core', '@tiptap/starter-kit', '@tiptap/markdown', '@tiptap/extension-list'] },
     build: {
       rollupOptions: {
         input: { home: resolve(import.meta.dirname, 'index.html'), app: resolve(import.meta.dirname, 'app.html'), connect: resolve(import.meta.dirname, 'connect.html') }

@@ -40,14 +40,14 @@ function goalCard(goal, today) {
 export function goalsMarkup(state) {
   const today = dateKey(new Date(), state.timeZone)
   const groups = groupedGoals(state.goalGroups, state.goals)
-  return `<div class="goals-actions"><button type="button" class="text-button" data-action="group-new">${icon('folder-plus')} مجموعة جديدة</button></div>
-  ${groups.map(group => `<section class="goal-group">
+  return groups.filter(g => g.id || g.entries.length).map(group => `<section class="goal-group">
+    ${state.goalGroups.length ? `
     <div class="goal-group-head"><h3>${group.id ? icon('folder') : icon('target')} ${e(group.title)} <small>${group.entries.length}</small></h3>
       ${group.id ? `<button class="text-button" type="button" data-action="edit-group" data-id="${e(group.id)}" aria-label="تعديل المجموعة ${e(group.title)}">${icon('pencil')}</button>` : ''}
       <button class="text-button" type="button" data-action="goal-new" data-id="${e(group.id)}" aria-label="إضافة هدف إلى ${e(group.title)}">${icon('plus')} هدف</button>
-    </div>
+    </div>` : ''}
     <div class="goal-grid">${group.entries.map(goal => goalCard(goal, today)).join('')}</div>
-  </section>`).join('')}`
+  </section>`).join('')
 }
 
 function actions(id) {
@@ -73,7 +73,7 @@ export function goalForm(state, goal, groupId = '') {
   const selected = goal?.group || groupId
   return `<form class="form" data-form="goals" data-id="${e(goal?.id)}" data-version="${goal?.updatedAt || ''}">
     <label>اسم الهدف<input required name="title" maxlength="120" placeholder="الحصول على شهادة احترافية" value="${e(goal?.title)}"></label>
-    <div class="form-row"><label>المجموعة<select name="group"><option value="">بدون مجموعة</option>
+    <div class="form-row"><label>المجموعة<select name="group"><option value="">اختياري</option>
       ${state.goalGroups.map(g => `<option value="${e(g.id)}" ${g.id === selected ? 'selected' : ''}>${e(g.title)}</option>`).join('')}
       <option value="+">+ مجموعة جديدة</option></select></label>
       <label>الموعد النهائي<input type="date" name="deadline" value="${e(goal?.deadline)}"></label></div>

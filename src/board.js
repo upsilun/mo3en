@@ -1,8 +1,8 @@
 import { addDays, asDate, atTime, dateKey, gregorian, weekStart } from './dates.js'
 import { categoryColor, colorStyle, escaped as e, icon, repeatNames, typeIcon } from './ui.js'
 import { reminderLabel, reminderOccurs, reminderRows } from './reminders.js'
-import { activeTaskRows, taskColumn, taskOnCalendar, taskRows } from './tasks.js'
-import { categoriesFor } from './categories.js'
+import { activeTaskRows, taskColumn, taskCompleted, taskOnCalendar, taskRows } from './tasks.js'
+import { categoriesFor, visibleInCategory } from './categories.js'
 
 const weekdays = ['أحد', 'اثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت']
 const fullDate = key => gregorian(asDate(key), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
@@ -61,9 +61,13 @@ function entry(row, state, now, today, dayBreak) {
 }
 
 function categoryFiltered(state) {
-  if (state.tab === 'notes') return state.items
-  const selected = state.categoryIds ?? []
-  return selected.length ? state.items.filter(item => selected.includes(item.category)) : state.items
+  return state.items.filter(item => visibleInCategory(state, item))
+}
+
+export function calendarRecords(state) {
+  return categoryFiltered(state).filter(item => item.kind === 'tasks'
+    ? state.taskVisibility?.done || !taskCompleted(item)
+    : !state.calendarTasks)
 }
 
 function taskCard({ item, deadline, status }, categories, today) {
@@ -102,10 +106,10 @@ function taskPanel(rows, categories, today, columns, visibility) {
   }).join('')}</div>`
 }
 
-export function categoryChips(categories, selected) {
+export function categoryChips(categories, selected, excluded = []) {
   return `<div class="chips category-filters" role="group" aria-label="تصفية حسب التصنيف">
     <button type="button" class="chip" data-action="filter" data-id="" aria-pressed="${!selected.length}">الكل</button>
-    ${categories.map(category => `<button type="button" class="chip" data-action="filter" data-id="${e(category.id)}" ${colorStyle(category)} ${selected.includes(category.id) ? 'data-colored' : ''} aria-pressed="${selected.includes(category.id)}">${category.shared ? icon('users') : ''}${e(category.title)}</button>`).join('')}
+    ${categories.map(category => `<button type="button" class="chip" data-action="filter" data-id="${e(category.id)}" ${colorStyle(category)} ${selected.includes(category.id) ? 'data-colored' : ''} aria-pressed="${selected.includes(category.id)}">${excluded.includes(category.id) ? icon('eye-off') : ''}${category.shared ? icon('users') : ''}${e(category.title)}</button>`).join('')}
     <button type="button" class="chip category-manage" data-action="categories" aria-label="إدارة التصنيفات" title="إدارة التصنيفات">${icon('tags')} التصنيفات</button>
   </div>`
 }
@@ -120,7 +124,7 @@ export function panelMarkup(state, now) {
   const tabRecords = records.filter(item => item.kind === state.tab)
   const today = dateKey(now, state.timeZone)
   const reminders = tasks ? null : reminderRows(tabRecords, state, now)
-  const visibility = { done: true, late: true, ...state.taskVisibility }
+  const visibility = { done: false, late: true, ...state.taskVisibility }
   const allTasks = tasks ? taskRows(tabRecords, state.selected, today, true) : []
   const rows = reminders?.upcoming ?? allTasks.filter(row => row.status === 'open' || visibility[row.status])
   const done = tasks ? rows.filter(row => row.status === 'done').length : 0
@@ -134,11 +138,11 @@ export function panelMarkup(state, now) {
       <button type="button" data-action="add" class="button primary create-action">${icon('plus')}${tasks ? 'مهمة جديدة' : 'تذكير جديد'}</button>
     </div>
     <div class="filters">
-      ${categoryChips(categories, selectedCategories)}
+      ${categoryChips(categories, selectedCategories, state.excluded?.[state.tab])}
       ${!tasks ? '' :
         `<div class="task-visibility" role="group" aria-label="إظهار المهام">
           ${Object.entries({done:'المنتهية', late:'الفائتة'}).map(([key, label]) =>
-            `<button class="text-button" type="button" data-action="task-visibility" data-status="${key}" aria-pressed="${visibility[key]}" title="${visibility[key] ? 'إخفاء' : 'إظهار'} ${label}">${icon(visibility[key] ? 'circle-check' : 'circle-dashed')}${label} (${allTasks.filter(row => row.status === key).length})</button>`).join('')}
+            `<button class="text-button" type="button" data-action="task-visibility" data-status="${key}" aria-pressed="${visibility[key]}">${visibility[key] ? 'إخفاء' : 'عرض'} ${label} (${allTasks.filter(row => row.status === key).length})</button>`).join('')}
         </div>`}
     </div>
     ${reminders?.past.length ? `<div class="reminder-history">
@@ -166,9 +170,10 @@ export function calendarMarkup(state, now) {
   const slots = Math.ceil((date.getDay() + last.getDate()) / 7) * 7
   const month = gregorian(date, { month: 'long', year: 'numeric' })
   const days = Array.from({ length: slots }, (_, index) => addDays(gridStart, index))
-  const records = categoryFiltered(state).filter(item => !state.calendarTasks || item.kind === 'tasks')
+  const records = calendarRecords(state)
   return `<div class="calendar-heading"><div><h2>التقويم</h2><p class="muted">${month}</p></div>
     <div class="calendar-nav">
+      <button type="button" class="icon-button calendar-expand" data-action="calendar-expand" aria-label="تكبير التقويم" title="تكبير التقويم">${icon('expand')}</button>
       <button type="button" class="icon-button" data-action="month" data-delta="-1" aria-label="الشهر السابق" title="الشهر السابق">${icon('chevron-right')}</button>
       <button type="button" class="icon-button" data-action="month" data-delta="1" aria-label="الشهر التالي" title="الشهر التالي">${icon('chevron-left')}</button>
     </div></div>

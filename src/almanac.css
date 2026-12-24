@@ -1,0 +1,203 @@
+/* The same day markup is shared by the month and the 12 mini calendars. */
+body:has(.almanac[open], .calendar-details[open]) { overflow: hidden; }
+.almanac {
+  width: min(96vw, 1580px); max-width: none; height: 94dvh; max-height: none;
+  border-radius: 26px; padding: clamp(16px, 2vw, 30px); overflow: hidden;
+}
+.almanac[open] { display: flex; flex-direction: column; gap: 14px; }
+.almanac :where(button:not(.icon-button)) {
+  padding: 0; background: transparent; border: none; border-radius: 10px;
+  transition: background-color .15s, color .15s;
+}
+.almanac button:focus-visible { outline-offset: -2px; }
+.al-head, .al-nav, .al-options, .al-mode, .al-toggle, .detail-heading, .discovery-bar {
+  display: flex; align-items: center; gap: 10px;
+}
+.al-head, .al-options, .discovery-bar { flex: none; }
+.al-head > .icon-button { margin-inline-start: auto; }
+.al-title h2 { font-weight: 720; font-size: clamp(1.6rem, 2.3vw, 2.2rem); line-height: 1.18; }
+.al-title p, .calendar-details p, .calendar-details small { color: var(--muted); margin-top: 4px; font-size: .92rem; }
+.al-nav { gap: 1px; margin-inline-start: 16px; padding-inline-start: 16px; border-inline-start: 1px solid var(--hairline); }
+.almanac .al-nav button { min-width: 38px; height: 38px; font-weight: 530; }
+.almanac .al-nav button:nth-child(2) { padding-inline: 13px; }
+.almanac :where(button:not(:disabled)):hover { background-color: var(--hover); }
+.al-mode { background: var(--soft); border-radius: 13px; padding: 4px; gap: 3px; margin-inline-end: auto; }
+.almanac .al-mode button { color: var(--muted); width: 94px; height: 35px; font-weight: 550; }
+.almanac .al-mode button[aria-pressed=true] { background: var(--panel); color: var(--ink); box-shadow: 0 1px 6px #0002; }
+.almanac .al-toggle { padding: 0 15px; height: 40px; border-radius: 14px; font-weight: 510; border: 1px solid var(--hairline); }
+.al-toggle i { width: 30px; height: 17px; border-radius: 20px; background: var(--ring); justify-items: start; padding: 2px; }
+.al-toggle i::after {
+  content: ''; width: 13px; height: 13px; border-radius: 50%; background: var(--panel);
+  box-shadow: 0 1px 4px #0004; transition: transform .16s;
+}
+.al-toggle[aria-checked=true] i { background: var(--button); }
+.al-toggle[aria-checked=true] i::after { transform: translateX(-13px); }
+.almanac button.al-toggle[aria-pressed=true] { color: var(--button-ink); background: var(--button); }
+.discovery-bar {
+  padding: 8px 14px; background: var(--soft); border-radius: 12px;
+  color: var(--muted); font-size: .9rem; gap: 18px;
+}
+.discovery-bar button { color: var(--ink); font-weight: 510; text-align: start; }
+.discovery-bar > button { flex-shrink: 0; }
+.discovery-bar span { border-inline-start: 1px solid var(--hairline); padding-inline-start: 16px; }
+.discovery-bar span:only-child { border: 0; padding: 0; }
+.al-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.date-grid { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); }
+.full-month { border: 1px solid var(--hairline); border-radius: 16px; }
+.full-month .date-grid { min-height: 100%; grid-template-rows: 34px repeat(var(--rows), minmax(72px,auto)); }
+.cal-week { color: var(--muted); text-align: center; font-size: .85rem; font-weight: 500; align-content: center; }
+.full-month .cal-week { position: sticky; top: 0; z-index: 1; background: var(--soft); }
+.full-month :is(.al-day, .off-day) { box-shadow: 0 -1px var(--hairline), 1px 0 var(--hairline); }
+.full-month .off-day { background: color-mix(in srgb,var(--soft) 60%,transparent); }
+.almanac .al-day { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.full-month .al-day { padding: 6px 7px 8px; align-items: flex-start; gap: 5px; border-radius: 0; }
+.full-month .al-day[aria-current] { background: var(--soft); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.cell-label { display: grid; justify-items: center; line-height: 1.14; font-weight: 560; }
+.cell-label small { font-size: .71rem; font-weight: 420; color: var(--muted); margin-top: 2px; }
+.cell-number { min-width: 27px; height: 27px; display: grid; place-items: center; border-radius: 50%; }
+.elapsed .cell-number { color: var(--muted); }
+[aria-current] .cell-number { background: var(--button); color: var(--button-ink); }
+.cell-strips { display: grid; gap: 3px; width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); text-align: start; }
+.ribbon {
+  border-radius: 5px; border-inline-start: 3px solid var(--tone); padding: 2px 6px;
+  background: color-mix(in srgb,var(--tone) 15%,var(--soft)); font-size: .8rem;
+  font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.ribbon.completed { text-decoration: line-through; opacity: .7; }
+.cell-strips small { font-size: .74rem; color: var(--muted); }
+.year-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 14px; align-content: start; }
+@media (max-width: 1200px) { .year-grid { grid-template-columns: repeat(3, minmax(0,1fr)); } }
+@media (max-width: 930px) { .year-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+@media (max-width: 615px) { .year-grid { grid-template-columns: 1fr; } }
+.mini-calendar { border: 1px solid var(--hairline); border-radius: 18px; padding: 12px; }
+.almanac .mini-title {
+  width: 100%; text-align: start; font-weight: 660; font-size: 1.2rem; padding: 3px 5px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.mini-title svg { color: var(--muted); width: 16px; }
+.mini-calendar .cal-week { font-size: .78rem; padding-block: 5px; }
+.mini-calendar .date-grid { grid-template-rows: auto repeat(6, 1fr); }
+.mini-calendar .cell-number { min-width: 23px; height: 23px; font-size: .88rem; font-weight: 500; }
+.mini-calendar .cell-label small { font-size: .64rem; margin: 0; }
+.mini-dots { height: 7px; display: flex; gap: 2px; align-items: center; }
+.mini-dots i { height: 4px; width: 4px; border-radius: 100%; }
+.mini-features { display: flex; gap: 5px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--hairline); }
+.mini-features button[data-cal] { background-color: var(--soft); font-size: .8rem; padding: 5px 8px; }
+.calendar-details { padding: clamp(16px, 3vw, 26px); overscroll-behavior: contain; }
+.detail-heading { justify-content: space-between; position: sticky; top: -1px; background: var(--panel); z-index: 1; }
+.detail-heading h2 { font-size: clamp(1.24rem, 3vw, 1.56rem); }
+.phase-preview {
+  display: flex; align-items: center; gap: 23px; padding: 22px; margin-top: 18px; border-radius: 18px;
+  background: linear-gradient(100deg,#0408173b,#070c204d),url('./night-sky.webp') center 37% / cover; color: white;
+}
+.phase-preview canvas { width: 74px; height: 74px; }
+.phase-preview strong { font-size: 1.23rem; }
+.phase-preview p { color: #fffe; }
+.al-event {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 14px 17px; margin-top: 13px; border-radius: 12px;
+  background: color-mix(in srgb,var(--tone) 7%,var(--soft)); border-inline-start: 3px solid var(--tone);
+}
+.al-event h3 { font-size: 1.1rem; overflow-wrap: anywhere; }
+.al-event p { white-space: pre-line; line-height: 1.8; overflow-wrap: anywhere; }
+.al-event strong { font-weight: 530; font-size: .9rem; }
+.calendar-details > small { display: block; font-size: .8rem; margin-top: 12px; }
+.calendar-details > .text-button { margin-top: 12px; }
+
+.sky-moon {
+  position: absolute; right: 12%; top: 14%; width: clamp(42px,7vw,68px); aspect-ratio: 1;
+  background: transparent; border: 0; padding: 0; border-radius: 50%; z-index: 1;
+}
+.sky-moon canvas { width: 100%; display: block; transition: transform .3s; }
+.sky-moon:hover canvas { transform: scale(1.05); }
+.sky-moon canvas, .phase-preview canvas { filter: drop-shadow(0 0 13px rgb(255 239 205 / calc(.05 + var(--light,0)*.4))); }
+.prayer-expanded .sky-moon { display: none; }
+
+.journal-tabs {
+  display: grid; grid-template-columns: 1fr 1fr; padding: 5px; gap: 4px;
+  border-radius: 22px; background: var(--ring); margin-block: 20px;
+}
+.journal-tabs button {
+  display: flex; justify-content: center; align-items: center; gap: 12px;
+  border-radius: 18px; padding: 15px 4px; font-weight: 660; color: var(--muted);
+  font-size: clamp(1.25rem, 3vw, 1.65rem); background: transparent; border: 0;
+  transition: color .2s, box-shadow .2s, background-color .2s;
+}
+.journal-tabs button:hover { color: var(--ink); }
+.journal-tabs button[aria-pressed=true] { background: var(--panel); box-shadow: 0 2px 8px #0001; color: var(--ink); }
+.journal-tabs svg { width: 1em; height: 1em; stroke-width: 2; }
+.goal-group { margin-block: 26px 36px; }
+.goal-group-head { padding-bottom: 16px; }
+.goal-group-head h3 { font-size: clamp(1.35rem, 2.6vw, 1.68rem); font-weight: 660; }
+.goal-group-head h3 svg { width: 1em; height: 1em; }
+.goal-card { padding: clamp(18px,2.5vw,25px); border-radius: 24px; }
+.goal-copy strong { font-size: clamp(1.34rem,2.4vw,1.58rem); }
+.goal-copy small { font-size: .94rem; }
+.goal-ring { width: 84px; height: 84px; font-size: 1.17rem; }
+.goal-steps button { font-size: 1.04rem; padding-block: 8px; }
+.category-row [data-action=exclude] { margin-inline-start: auto; }
+.task-visibility .text-button { font-size: .82rem; font-weight: 440; }
+.task-card[data-status=done] { width: 90%; justify-self: center; padding-block: 12px; }
+.task-column .task-card[data-status=done] { padding: 11px 9px; }
+@media (min-width: 721px) and (max-height: 820px) {
+  .almanac[open] {
+    display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto minmax(0,1fr);
+    gap: 10px; padding: 15px 18px;
+  }
+  .almanac[open]:has(.discovery-bar) { grid-template-rows: auto auto minmax(0,1fr); }
+  .al-head { display: contents; }
+  .al-title { grid-area: 1 / 1; }
+  .al-title h2 { font-size: 1.5rem; }
+  .al-title p { font-size: .78rem; margin-top: 1px; }
+  .al-head > .icon-button { grid-area: 1 / 2; }
+  .al-options { grid-area: 1 / 2; margin-inline-end: 56px; gap: 6px; }
+  .almanac .al-toggle { padding-inline: 9px; }
+  .almanac .al-mode button { width: 62px; }
+  .al-nav { grid-area: 1 / 1; justify-self: end; border: 0; padding: 0; }
+  .discovery-bar, .al-body { grid-column: 1 / -1; }
+  .full-month .date-grid { grid-template-rows: 27px repeat(var(--rows), minmax(60px,auto)); }
+  .full-month .al-day { padding: 3px 5px 4px; gap: 3px; }
+  .cell-number { min-width: 22px; height: 22px; font-size: .92rem; }
+  .cell-label small { margin-top: 1px; }
+  .ribbon { line-height: 1.3; }
+  .discovery-bar { padding-block: 5px; }
+}
+@media (min-width: 721px) and (max-width: 999px) and (max-height: 820px) {
+  .al-options { grid-area: 2 / 1 / 3 / -1; margin-inline-end: 0; }
+  .almanac[open] { grid-template-rows: auto auto minmax(0,1fr); }
+  .almanac[open]:has(.discovery-bar) { grid-template-rows: auto auto auto minmax(0,1fr); }
+}
+@media (max-width: 720px) {
+  .almanac { width: 100vw; height: 100dvh; border: 0; border-radius: 0; padding: 14px 9px; }
+  .almanac[open] { gap: 10px; }
+  .al-head { flex-wrap: wrap; gap: 6px; padding-inline: 4px; }
+  .al-title { flex-basis: calc(100% - 50px); }
+  .al-title p { font-size: .8rem; }
+  .al-nav { order: 3; margin: auto; border: 0; padding: 0; }
+  .al-head .icon-button { width: 34px; min-height: 34px; }
+  .al-options { gap: 6px; }
+  .almanac .al-toggle { gap: 6px; font-size: .85rem; padding-inline: clamp(4px,2vw,9px); white-space: nowrap; }
+  .almanac .al-mode button { width: clamp(47px,14vw,75px); font-size: .86rem; }
+  .discovery-bar { padding: 8px; gap: 9px; font-size: .78rem; }
+  .discovery-bar span { padding-inline-start: 9px; }
+  .full-month .cal-week { font-size: clamp(.58rem,2.6vw,.78rem); }
+  .full-month .al-day { padding: 4px 2px; align-items: center; }
+  .cell-label small { font-size: .65rem; }
+  .cell-label small span { display: none; }
+  .ribbon { padding: 3px 2px; font-size: .7rem; border-inline-start-width: 2px; }
+  .cell-strips small { font-size: .65rem; }
+  .sky-moon { right: 6%; top: 9%; }
+  .calendar-nav { gap: 2px; }
+  .calendar-nav .icon-button { width: 24px; }
+  .calendar-nav svg { width: 14px; height: 14px; }
+  .journal-tabs button { gap: 7px; padding-block: 12px; }
+  .goal-ring { width: 72px; height: 72px; font-size: 1.06rem; }
+  .task-card[data-status=done] { width: 94%; }
+}
+@media (max-height: 530px) and (max-width: 720px) {
+  .almanac { padding-block: 8px; }
+  .almanac[open] { gap: 5px; }
+  .al-title p { display: none; }
+  .al-title { flex: 1; }
+  .al-nav { order: 0; }
+}
