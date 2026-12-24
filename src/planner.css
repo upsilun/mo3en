@@ -107,6 +107,25 @@
 .note-card h3 button:focus-visible { outline: none; }
 .note-card h3 button:focus-visible::after { outline: 2px solid var(--muted); }
 .note-card[data-size="large"] h3 button { font-size: 1.55rem; }
+.note-glyph, .emoji-current span, .emoji-choices button {
+  font: 2.05rem/1.16 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  display: block;
+}
+.note-glyph:not(:empty) { margin-bottom: 7px; }
+.note-card[data-size="large"] .note-glyph, .emoji-current span { font-size: 2.55rem; }
+.note-card[data-size="small"] .note-glyph { font-size: 1.7rem; }
+.emoji-current, .emoji-choices button {
+  background: transparent; border: 0; padding: 4px; border-radius: 10px;
+}
+.emoji-current { display: flex; align-items: center; gap: 7px; color: var(--muted); }
+.emoji-area { min-width: 0; }
+#emoji-options { padding: 10px; border: 1px solid var(--hairline); border-radius: 16px; margin-top: 8px; }
+.emoji-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.emoji-actions input { flex: 1 0 128px; min-width: 0; }
+.emoji-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(42px, 1fr)); max-height: 152px; overflow: auto; }
+.emoji-choices button { font-size: 1.55rem; min-height: 44px; }
+.emoji-choices button:focus-visible { outline-offset: -2px; }
+.emoji-current:hover, .emoji-choices button:hover, .emoji-area [aria-pressed="true"] { background: var(--hover); }
 .note-card footer { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: .78rem; }
 .note-card footer svg { opacity: .58; width: 16px; height: 16px; }
 .note-card:hover footer svg { opacity: 1; }
@@ -190,6 +209,7 @@ dialog:has(.note-form) { max-width: min(790px, 100% - 26px); }
   .note-card[data-size="medium"] { grid-column: span 3; }
   .note-card[data-size="large"] { grid-column: span 6; }
   .note-card h3 button { font-size: 1.08rem; }
+  .note-card[data-size="small"] h3 button { -webkit-line-clamp: 1; }
   .view-options .text-button { padding-inline: 6px; }
   .note-form { min-width: 0; }
 }

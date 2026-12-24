@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { singleEmoji } from '../src/note-emoji.js'
 import { addDays, monthEnd, weekStart } from '../src/dates.js'
 
 export const identifier = z.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/)
@@ -24,7 +25,11 @@ export const recordFields = {
     ...common, time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$|^$/).describe('Local HH:mm. Empty means all day'),
     type: z.string().trim().max(24).describe('Arabic reminder type, such as اجتماع or اختبار')
   },
-  notes: { title, markdown: z.string().max(50000), size: z.enum(['small', 'medium', 'large']) }
+  notes: {
+    title, markdown: z.string().max(50000), size: z.enum(['small', 'medium', 'large']),
+    emoji: z.string().max(48).refine(v => v === 'hidden' || v === 'auto' || singleEmoji(v))
+      .describe('One emoji, auto for local suggestions, or hidden to show no icon')
+  }
 }
 
 export function recordValue(kind, changes, previous) {

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="معين لوحة عربية مجانية للمهام والتذكيرات المتكررة والتقويم ومواقيت الصلاة." />
+    <meta name="description" content="معين لوحة عربية مجانية للمهام والتذكيرات والمفكرة والتقويم ومواقيت الصلاة، على الويب وويندوز مع دعم MCP." />
     <meta name="theme-color" content="#ffffff" />
     <link rel="canonical" href="https://mo3en.app/" />
     <link rel="icon" type="image/png" href="/mo3en-icon.png" />
@@ -12,20 +12,20 @@
   <body>
     <header class="site-header page-width">
       <a class="wordmark" href="./"><img src="/mo3en-icon.png" width="40" height="40" alt="" /> معين</a>
-      <nav aria-label="أقسام الموقع"><a href="#features">المزايا</a><a href="#desktop">نسخة ويندوز</a></nav>
+      <nav aria-label="أقسام الموقع"><a href="#features">المزايا</a><a href="#mcp">دليل MCP</a><a href="#desktop">نسخة ويندوز</a></nav>
+      <button type="button" class="snow-toggle" hidden></button>
       <a class="button" href="./app.html">افتح معين <span aria-hidden="true">↖</span></a>
     </header>
     <main>
       <section class="hero" aria-labelledby="welcome">
         <div class="hero-copy page-width">
           <h1 id="welcome">كل ما ينتظرك،<br />أمامك.</h1>
-          <p>مواعيدك، مهامك، وما يتكرر منها. اجمع تفاصيل يومك في لوحة عربية ترتّبها كما يناسبك.</p>
+          <p>مواعيدك ومهامك وملاحظاتك في لوحة عربية واحدة. رتّب يومك بالطريقة اللي تناسبك.</p>
         </div>
         <figure class="product-scene page-width">
           <div class="product-window">
             <div class="product-caption"><span>معين</span><span>لوحة اليوم</span><span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
-            <img class="light-shot" src="/src/landing-media/dashboard-light.webp" width="1100" height="850" alt="لقطة من لوحة معين تعرض ساعة اليوم والتقويم">
-            <img class="dark-shot" src="/src/landing-media/dashboard-dark.webp" width="1100" height="850" alt="لقطة من لوحة معين تعرض ساعة اليوم والتقويم">
+            <img id="demo-shot" src="/src/landing-media/dashboard-light.webp" width="1100" height="850" alt="لوحة اليوم في معين">
           </div>
           <img class="sticker calendar-sticker" src="/src/landing-media/calendar.png" width="96" height="96" alt="">
           <img class="sticker bell-sticker" src="/src/landing-media/bell.png" width="94" height="94" alt="">
@@ -34,13 +34,18 @@
             <span><strong>تذكيرات اليوم</strong><span>مراجعة العرض قبل الاجتماع</span></span>
           </div>
         </figure>
+        <div class="demo-switch" role="group" aria-label="معاينة معين">
+          <button type="button" data-demo="dashboard" aria-pressed="true">لوحة اليوم</button>
+          <button type="button" data-demo="tasks" aria-pressed="false">المهام</button>
+          <button type="button" data-demo="notes" aria-pressed="false">المفكرة</button>
+        </div>
       </section>
       <section class="feature-section page-width" id="features" aria-labelledby="details-title">
         <h2 id="details-title">مساحة واحدة لمواعيدك.</h2>
         <div class="features">
           <article class="feature-card task-feature">
             <h3>جرّب جدولًا يناسب أسبوعك</h3>
-            <p>كرّر المهام والتذكيرات يوميًا، أو حدّد أيام الأسبوع ويوم الشهر. اختر متى يبدأ التكرار ومتى ينتهي.</p>
+            <p>حدّد أيام تكرار التذكير أو موعده الشهري. وللمهام، كرّر التنبيه حتى تنجز المهمة أو تنتهي فترتها.</p>
             <div class="feature-screen">
               <img class="light-shot" src="/src/landing-media/schedule-light.webp" width="760" height="452" alt="إعدادات تكرار تذكير أسبوعي من معين" loading="lazy">
               <img class="dark-shot" src="/src/landing-media/schedule-dark.webp" width="760" height="452" alt="إعدادات تكرار تذكير أسبوعي من معين" loading="lazy">
@@ -58,16 +63,40 @@
           </article>
         </div>
       </section>
+      <section class="agent-section page-width" id="mcp" aria-labelledby="agent-heading">
+        <div class="agent-intro">
+          <h2 id="agent-heading">معين مع وكيلك.</h2>
+          <p>اربط وكيلك بحسابك عبر MCP ليقرأ مهامك ويعدّل مواعيدك ويضيف ملاحظاتك بإذنك.</p>
+          <blockquote>«اعرض مهام بكرة، واكتب لي ملاحظة تجمع تحضيرات الاجتماع.»</blockquote>
+          <a href="https://github.com/upsilun/mo3en/blob/main/docs/mcp.md">دليل MCP وأمثلة الأدوات ↖</a>
+        </div>
+        <div class="agent-steps">
+          <h3>اربط حسابك في 3 خطوات</h3>
+          <ol>
+            <li>ثبّت <bdi>Node.js 22.12+</bdi>، ونزّل <a href="https://github.com/upsilun/mo3en">ملفات معين</a>. من مجلد المشروع شغّل <code>npm ci</code>، ثم اضبط إعدادات Firebase في <code>.env.local</code> كما في الدليل.</li>
+            <li>شغّل <code>npm run mcp:login</code> في طرفيتك الشخصية وسجّل دخولك هناك. احتفظ بكلمة المرور خارج محادثة الوكيل.</li>
+            <li>اختر الصيغة المناسبة، واستبدل مسار الملف بمساره على جهازك. أضف الإعدادات لعميلك وأعد تشغيل الاتصال.</li>
+          </ol>
+          <div class="agent-bar">
+            <button type="button" data-config="json" aria-pressed="true">JSON</button>
+            <button type="button" data-config="toml" aria-pressed="false">TOML</button>
+            <button type="button" id="copy-config" aria-live="polite">نسخ الإعدادات</button>
+          </div>
+          <pre dir="ltr" tabindex="0"><code id="agent-config"></code></pre>
+          <p>اربط وكيلًا تثق به فقط. لفصل الحساب، شغّل <code>npm run mcp:logout</code>.</p>
+        </div>
+      </section>
       <section class="download page-width" id="desktop" aria-labelledby="download-title">
         <div>
           <h2 id="download-title">معين على سطح مكتبك.</h2>
-          <p>نزّل النسخة المحمولة لويندوز، واستخدم نفس لوحة اليوم على شاشتك الثانية. معين مجاني بالكامل.</p>
+          <p>ثبّت معين على ويندوز وخلّ لوحة اليوم على شاشتك الثانية. معين مجاني بالكامل.</p>
         </div>
         <a class="button download-button" href="https://github.com/upsilun/mo3en/releases/latest">تنزيل لويندوز <span aria-hidden="true">↓</span></a>
       </section>
     </main>
     <footer class="site-footer page-width">
       <a class="wordmark" href="./"><img src="/mo3en-icon.png" width="28" height="28" alt="" /> معين</a>
+      <a href="#mcp">دليل MCP</a>
       <a href="https://github.com/upsilun/mo3en">GitHub <span aria-hidden="true">↖</span></a>
     </footer>
     <script type="module" src="/src/landing.js"></script>

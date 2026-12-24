@@ -51,7 +51,9 @@ args = ["C:/Projects/mo3en/mcp/server.mjs"]
 | `set_task_completion` | `{"id":"TASK_ID","done":true}` |
 | `create_reminder` | `{"title":"اجتماع الفريق","start":"2027-03-07","time":"17:30","repeat":"weekly","repeatDays":[0,2]}` |
 | `update_reminder` | `{"id":"REMINDER_ID","changes":{"time":"18:00"}}` |
-| `create_note` | `{"title":"محضر الاجتماع","size":"large","markdown":"## القرارات\n\n- مراجعة التصميم"}` |
+| `create_note` | `{"title":"محضر الاجتماع","emoji":"🤝","size":"large","markdown":"## القرارات\n\n- مراجعة التصميم"}` |
 | `update_note` | `{"id":"NOTE_ID","changes":{"size":"medium"}}` |
 
 استبدل المعرّفات في الأمثلة بالقيم التي يعيدها الخادم. أحجام الملاحظات هي `small` و`medium` و`large`. لتعديل نص ملاحظة، اقرأ محتواها الحالي أولًا ثم أرسل النص الكامل بعد التعديل في `markdown`.
+
+اترك `emoji` غائبًا عند الإنشاء للاقتراح التلقائي، أو أرسل رمزًا واحدًا لتثبيته. عند التعديل حافظ على اختيار صاحب الملاحظة ما لم يطلب تغييره. استخدم `{"changes":{"emoji":"hidden"},"id":"NOTE_ID"}` لإخفائه و`auto` للعودة للاقتراح المحلي.

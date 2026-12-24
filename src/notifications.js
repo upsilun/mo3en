@@ -13,8 +13,9 @@ export async function sendSystemNotification(title, message, tag) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return false
   try {
     const registration = await registerWorker()
-    if (registration) await registration.showNotification(title, { body: message, tag })
-    else new Notification(title, { body: message, tag })
+    const options = { body: message, tag, icon: new URL('./mo3en-icon.png', location.href).href }
+    if (registration) await registration.showNotification(title, options)
+    else new Notification(title, options)
     return true
   } catch { return false }
 }

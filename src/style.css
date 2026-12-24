@@ -71,11 +71,10 @@ svg { width: 1.125rem; height: 1.125rem; stroke-width: 1.7; vertical-align: midd
 .signed-out .identity { justify-items: center; gap: 26px; }
 .signed-out .brand { font-size: clamp(2.6rem, 8vw, 4.2rem); }
 .signed-out .brand-icon { width: 51px; height: 51px; border-radius: 16px; }
-.signed-out .brand-icon svg { width: 29px; height: 29px; }
 .signed-out .toolbar { justify-content: center; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 1.65rem; font-weight: 760; line-height: 1; }
-.brand-icon { width: 35px; height: 35px; background: var(--button); color: var(--button-ink); border-radius: 11px; }
-.brand-icon svg { width: 22px; height: 22px; stroke-width: 2.4; }
+.brand-icon { width: 35px; height: 35px; }
+:root[data-theme="dark"] .brand-icon { filter: invert(1); }
 .brand-period { color: var(--muted); margin-inline-start: 2px; }
 .section-switch, .chips { display: flex; gap: 4px; align-items: center; }
 .section-switch { justify-content: center; gap: clamp(14px, 5vw, 44px); border-bottom: 1px solid var(--hairline); }

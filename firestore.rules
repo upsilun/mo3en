@@ -77,7 +77,8 @@ service cloud.firestore {
     }
 
     function validNote(note) {
-      return note.keys().hasOnly(['title', 'markdown', 'size', 'opens', 'updatedAt'])
+      return note.keys().hasOnly(['title', 'markdown', 'size', 'opens', 'updatedAt', 'emoji'])
+        && (!('emoji' in note) || (isText(note.emoji, 48) && note.emoji.size() > 0))
         && isText(note.title, 120) && note.title.size() > 0
         && isText(note.markdown, 50000)
         && note.size in ['small', 'medium', 'large']

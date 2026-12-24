@@ -48,7 +48,7 @@ img { max-width: 100%; height: auto; display: block; }
 .hero-copy { display: grid; justify-items: center; text-align: center; gap: 20px; }
 .hero h1 { font-size: clamp(3.22rem, 8.5vw, 7.2rem); line-height: 1.04; letter-spacing: -.05em; font-weight: 755; }
 .hero-copy p { color: var(--muted); max-width: 40ch; font-size: clamp(1.06rem, 2vw, 1.35rem); }
-.product-scene { position: relative; margin-block: clamp(36px, 5.5vw, 70px) 0; padding-bottom: clamp(38px, 7vw, 96px); }
+.product-scene { position: relative; margin-block: clamp(36px, 5.5vw, 70px) 0; padding-bottom: 24px; }
 .product-window {
   width: min(88%, 904px); margin-inline: auto; border-radius: 22px; overflow: hidden;
   border: 1px solid var(--line); background: var(--glass); box-shadow: 0 24px 65px var(--shadow);
@@ -92,10 +92,56 @@ img { max-width: 100%; height: auto; display: block; }
 .download-button:hover { background: #e9edfa; }
 .site-footer { border-top: 1px solid var(--line); }
 .site-footer .wordmark { font-size: 1.1rem; }
+:root[data-theme=dark] .wordmark img, :root[data-theme=dark] .notification-preview img { filter: invert(1); }
+.site-header nav { margin-inline: auto; }
+.demo-switch, .agent-bar { display: flex; gap: 5px; align-items: center; }
+.demo-switch { position: relative; margin: 0 auto 45px; width: fit-content; padding: 5px; background: var(--surface); border: 1px solid var(--line); border-radius: 99px; }
+.demo-switch button, .agent-bar button {
+  border: 0; border-radius: 99px; padding: 8px 15px; font: inherit; font-size: .95rem;
+  cursor: pointer; color: var(--muted); background: transparent;
+}
+.demo-switch [aria-pressed=true], .agent-bar [aria-pressed=true] { background: var(--text); color: var(--page); }
+.product-scene:not([data-section=dashboard]) .notification-preview { display: none; }
+.agent-section { display: grid; grid-template-columns: 1fr 1.15fr; gap: clamp(25px, 6vw, 74px); align-items: center; margin-bottom: clamp(60px, 9vw, 120px); }
+.agent-intro h2 { font-size: clamp(2.3rem, 4.4vw, 4rem); line-height: 1.25; }
+.agent-intro p { margin-top: 14px; font-size: 1.19rem; color: var(--muted); }
+.agent-intro blockquote { margin: 27px 0; padding: 16px 22px; border-radius: 23px 23px 5px 23px; background: var(--glow); font-size: 1.12rem; }
+.agent-section a { text-decoration: underline; text-underline-offset: 4px; }
+.agent-steps { background: var(--surface); padding: clamp(18px, 3vw, 32px); min-width: 0; border-radius: 23px; border: 1px solid var(--line); }
+.agent-steps h3 { font-size: 1.5rem; }
+.agent-steps ol { padding-inline-start: 24px; }
+.agent-steps li { margin-bottom: 12px; }
+.agent-steps li::marker { font-weight: 650; }
+.agent-steps code { direction: ltr; unicode-bidi: isolate; }
+.agent-steps :is(li, p) code { display: inline-block; font-size: .94em; }
+.agent-steps pre { background: #17171b; color: white; padding: 18px; font-size: .9rem; border-radius: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-steps p { color: var(--muted); font-size: .93rem; }
+.agent-bar button { border: 1px solid var(--line); font-weight: 550; font-size: .86rem; padding: 7px 12px; }
+#copy-config { margin-inline-start: auto; color: var(--text); background: var(--page); }
+@media (prefers-reduced-motion: no-preference) {
+  .sticker { animation: hover-sticker 6s ease-in-out infinite alternate; }
+  .bell-sticker { animation-delay: -4s; }
+  @keyframes hover-sticker { to { translate: 0 -10px; rotate: 5deg; } }
+  .wordmark img { transition: rotate .38s ease; }
+  .wordmark:hover img { rotate: -12deg; }
+  .feature-screen img { transition: scale .5s ease; }
+  .feature-screen:hover img { scale: 1.035; }
+}
+@media (max-width: 860px) {
+  .agent-section { grid-template-columns: minmax(0,1fr); }
+  .agent-steps pre { padding: 12px; font-size: .8rem; overflow-x: auto; white-space: pre; }
+}
 @media (max-width: 680px) {
   .page-width { width: calc(100% - 32px); }
   .site-header { min-height: 67px; }
   .site-header nav { display: none; }
+  .site-header { gap: 8px; }
+  .site-header .snow-toggle { margin-inline-start: auto; }
+  .site-header .button, .demo-switch button, .agent-bar button { padding: 7px 10px; font-size: .86rem; }
+  .site-header .wordmark { font-size: 1.22rem; }
+  .site-header .wordmark img { width: 32px; }
+  .site-footer { gap: 8px; font-size: .9rem; }
+  .product-scene:not([data-section=dashboard]) .sticker { display: none; }
   .product-window { width: 100%; border-radius: 13px; }
   .notification-preview { display: none; }
   .calendar-sticker { top: -5%; inset-inline-start: -2%; }

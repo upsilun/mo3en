@@ -1,0 +1,21 @@
+.snow-toggle:not([hidden]) {
+  display: grid; place-items: center; flex: none; width: 40px; height: 40px; color: inherit;
+  background: transparent; border: 1px solid var(--line, #ffffff47); border-radius: 50%; cursor: pointer;
+}
+.snow-toggle svg { width: 20px; height: 20px; }
+.snow-toggle:is(:hover, [aria-pressed="true"]) { color: #2265aa; background: #e0f0ff; }
+.clock-card .snow-toggle { position: absolute; inset: 14px auto auto 14px; z-index: 1; }
+.clock-card.prayer-expanded .snow-toggle, .prayer-expanded .snow-layer { display: none; }
+.snow-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; container-type: size; }
+.snow-layer span { position: absolute; aspect-ratio: 1; border-radius: 50%; background: #fff; opacity: .66; }
+.hero { position: relative; isolation: isolate; }
+.hero .snow-layer { z-index: -1; }
+:root:not([data-theme=dark]) .hero .snow-layer span { background: #9ab4db; }
+@media (prefers-reduced-motion: no-preference) {
+  .snow-layer span { top: 0 !important; animation: mo3en-snow linear infinite; }
+  @keyframes mo3en-snow {
+    from { transform: translate(-16px,-8px); }
+    55% { transform: translate(18px,55cqh); }
+    to { transform: translate(-9px,100cqh); }
+  }
+}

@@ -21,7 +21,7 @@
     <main class="shell signed-out">
       <section class="overview" id="overview" aria-label="لوحة اليوم">
         <div class="identity">
-          <a class="brand" href="./" aria-label="معين"><span class="brand-icon" data-icon="asterisk"></span><span>معين<span class="brand-period">.</span></span></a>
+          <a class="brand" href="./" aria-label="معين"><img class="brand-icon" src="/mo3en-icon.png" alt=""><span>معين<span class="brand-period">.</span></span></a>
           <h1 id="board-title" hidden>لوحة اليوم</h1>
         <div class="toolbar">
           <button class="icon-button theme-button" id="theme" type="button" aria-label="تبديل المظهر" title="تبديل المظهر" hidden><i data-icon="moon"></i></button>
@@ -38,6 +38,7 @@
       </section>
       <div class="workspace" id="workspace" hidden>
         <section class="clock-card" aria-label="الوقت ومواقيت الصلاة">
+          <button type="button" class="snow-toggle" hidden></button>
           <div class="clock-reveal"><div class="clock-mask"><div class="clock-display" id="clock-display">
           <div class="clock-face" dir="ltr">
             <div class="clock-time"><span id="clock-hours">00</span><span class="clock-colon">:</span><span id="clock-minutes">00</span></div>

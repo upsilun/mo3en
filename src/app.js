@@ -1,6 +1,7 @@
 import '@fontsource-variable/rubik'
 import './style.css'
 import './planner.css'
+import { installSnow } from './winter.js'
 import { categoriesFor, importableCategories, otherKind, nextColor } from './categories.js'
 import { notesPanel, noteForm, mountEditor } from './notes.js'
 import dawnArt from './weather.webp'
@@ -25,6 +26,7 @@ const dialog = $('#dialog')
 const body = $('#dialog-body')
 const stage = $('#panel-stage')
 const desktop = window.mo3enDesktop
+installSnow($('.clock-card'))
 const nativeDisplay = Boolean(desktop?.setDisplayMode)
 const displayModes = {
   windowed: nativeDisplay ? 'نافذة عادية' : 'عرض عادي',
@@ -304,7 +306,7 @@ function openDialog(title, markup) {
   body.innerHTML = `<div class="dialog-heading"><h2 id="dialog-title">${e(title)}</h2><button type="button" class="icon-button" data-action="close" aria-label="إغلاق">${icon('x')}</button></div>${markup}`
   dialog.setAttribute('aria-labelledby', 'dialog-title')
   if (!dialog.open) dialog.showModal()
-  body.querySelector('input:not([type="checkbox"]), select, .primary')?.focus()
+  body.querySelector('input:not([type="checkbox"]):not([hidden] *), select, .primary')?.focus()
 }
 
 function requireAccount() {
@@ -379,7 +381,7 @@ async function showSettings() {
       ${nativeDisplay ? `<label>وضع العرض عند فتح معين<select name="displayMode">${Object.entries(displayModes).map(([value, label]) => `<option value="${value}" ${value === options.displayMode ? 'selected' : ''}>${label}</option>`).join('')}</select></label>` : checkField('fullscreen', 'ملء الشاشة عند فتح معين', options.fullscreen)}
       ${checkField('background', 'الفتح بدون سحب التركيز من النافذة الحالية', options.background)}
       <label class="toggle"><input type="checkbox" name="startup" ${options.startup ? 'checked' : ''} ${options.canStart ? '' : 'disabled'}> التشغيل مع ويندوز</label>
-      ${options.canStart ? '' : '<p class="form-note">خيار التشغيل مع ويندوز متاح في النسخة المحمولة.</p>'}
+      ${options.canStart ? '' : '<p class="form-note">خيار التشغيل مع ويندوز متاح بعد تثبيت معين.</p>'}
     </fieldset>` : ''}
     ${errorField}${actionRow('حفظ الإعدادات')}
   </form>`)
@@ -498,7 +500,9 @@ async function submit(form) {
       if (!noteEditor) throw new Error('انتظر تحميل المحرر.')
       const markdown = noteEditor.markdown()
       if (markdown.length > 50000) throw new Error('الحد الأقصى للملاحظة 50000 حرف.')
-      await backend.saveNote(id || crypto.randomUUID(), { title, markdown, size: fields.size.value }, originalNote)
+      const value = { title, markdown, size: fields.size.value }
+      if (originalNote?.emoji || noteEditor.emoji() !== 'auto') value.emoji = noteEditor.emoji()
+      await backend.saveNote(id, value, originalNote)
       toast('تم حفظ الملاحظة')
       break
     }
