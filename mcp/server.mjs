@@ -87,6 +87,11 @@ export function createPlanner({ db, uid, writable }) {
         return runTransaction(db, async tx => {
           const previous = edit ? (await tx.get(ref)).data() : undefined
           if (edit && (!previous || (kind !== 'notes' && previous.kind !== kind))) throw new Error('Record not found in this section.')
+          if (kind === 'notes' && changes.linkedIds) {
+            const items = group('items')
+            const targets = await Promise.all(changes.linkedIds.map(id => tx.get(doc(items, id))))
+            if (targets.some(item => !item.exists())) throw new Error('Linked task or reminder not found in this account.')
+          }
           const value = recordValue(kind, changes, previous)
           tx.set(ref, value)
           return { ...value, id: ref.id }

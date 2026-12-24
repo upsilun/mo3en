@@ -4,6 +4,17 @@ import { categoriesFor, importableCategories } from '../src/categories.js'
 import { taskColumn, taskRows } from '../src/tasks.js'
 import { recordValue } from '../mcp/records.mjs'
 
+test('تعديل النص يحفظ روابط الملاحظة وفكها لا يتطلب تغيير العناصر', () => {
+  const original = recordValue('notes', {title:'المشروع',linkedIds:['task_1','reminder_2']})
+  const edited = recordValue('notes',{markdown:'ملخص'},original)
+  assert.deepEqual(edited.linkedIds,original.linkedIds)
+  assert.deepEqual(recordValue('notes',{linkedIds:[]},edited).linkedIds,[])
+  for (const linkedIds of [['one','one'],['../other'],Array.from({length:51},(_,i)=>String(i))]) {
+    assert.throws(() => recordValue('notes',{linkedIds},original))
+  }
+  assert.equal('linkedIds' in recordValue('notes',{title:'عادية'}),false)
+})
+
 test('تُفصل التصنيفات الجديدة ويستمر ظهور التصنيفات القديمة حيث استُخدمت', () => {
   const state = {
     categories: [

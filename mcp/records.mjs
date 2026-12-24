@@ -27,6 +27,8 @@ export const recordFields = {
   },
   notes: {
     title, markdown: z.string().max(50000), size: z.enum(['small', 'medium', 'large']),
+    linkedIds: z.array(identifier).max(50).refine(ids => new Set(ids).size === ids.length)
+      .describe('Only on explicit user request. Replace the note links with this full list of existing task and reminder IDs. [] unlinks all without deleting items. Omit to preserve.'),
     emoji: z.string().max(48).refine(v => v === 'hidden' || v === 'auto' || singleEmoji(v))
       .describe('One emoji, auto for local suggestions, or hidden to show no icon')
   }

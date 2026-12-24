@@ -4,6 +4,11 @@ import { gregorian } from './dates.js'
 import { escaped as e, icon } from './ui.js'
 import { actionRow, errorField } from './forms.js'
 import { emojis, noteEmoji, singleEmoji } from './note-emoji.js'
+import { linkControls, relatedMarkup } from './note-links.js'
+
+// Fetch a single editor module while the current deployment's assets are fresh.
+// Reading and plain-text editing remain available if the network is interrupted.
+const richEditor = import('./rich-editor.js').catch(() => null)
 
 const sizes = { small: 'صغيرة', medium: 'متوسطة', large: 'كبيرة' }
 const sizeRank = { small: 1, medium: 2, large: 3 }
@@ -30,6 +35,27 @@ function preview(markdown) {
   const html = renderer.parse(markdown.slice(0, 1300))
   return DOMPurify.sanitize(html, { ALLOWED_TAGS: allowedTags, ALLOWED_ATTR: [] })
 }
+
+export function noteReader(note, state) {
+  const prose = DOMPurify.sanitize(renderer.parse(note.markdown), {
+    ALLOWED_TAGS: [...allowedTags, 'a'], ALLOWED_ATTR: ['href'], ALLOWED_URI_REGEXP: /^https?:\/\//i,
+    RETURN_DOM_FRAGMENT: true
+  })
+  for (const a of prose.querySelectorAll('a[href]')) {
+    a.target = '_blank'
+    a.rel = 'noopener noreferrer'
+  }
+  const content = document.createElement('div')
+  content.append(prose)
+  return `<article class="note-reader" data-id="${e(note.id)}">
+    <div class="note-prose">${content.innerHTML}</div>
+    <div class="note-relations">${relatedMarkup(note, state)}</div>
+    <footer><span>آخر تعديل · ${gregorian(new Date(note.updatedAt), { month: 'long', day: 'numeric', year: 'numeric' })}</span>
+      <button type="button" class="text-button" data-action="note-edit" data-id="${e(note.id)}">تحرير</button></footer>
+  </article>`
+}
+
+export const readerTitle = note => [noteEmoji(note), note.title].filter(Boolean).join(' ')
 
 // Firestore replaces note objects on every new notes snapshot. Reuse previews
 // when unrelated calendar or preference updates re-render the same cards.
@@ -82,6 +108,7 @@ export function noteForm(note) {
       <div class="note-visual note-prose"></div>
       <textarea hidden class="note-source" name="markdown" dir="auto" aria-label="نص Markdown" maxlength="50000" spellcheck="false">${e(note?.markdown)}</textarea>
     </div>
+    ${linkControls}
     <div class="note-options">
       <fieldset><legend>حجم البطاقة</legend>
         <div class="chips">${Object.entries(sizes).map(([value, label]) => `<label><input type="radio" name="size" value="${value}" ${size === value ? 'checked' : ''}><span class="chip">${label}</span></label>`).join('')}</div>
@@ -98,9 +125,12 @@ export function noteForm(note) {
 }
 
 export async function mountEditor(form) {
-  const [{ Editor }, { StarterKit }, { Markdown }, { TaskItem, TaskList }] = await Promise.all([
-    import('@tiptap/core'), import('@tiptap/starter-kit'), import('@tiptap/markdown'), import('@tiptap/extension-list')
-  ])
+  let timeout
+  const loaded = await Promise.race([richEditor, new Promise(resolve => {
+    timeout = setTimeout(() => resolve(null), 6000)
+  })])
+  clearTimeout(timeout)
+  const { Editor, StarterKit, Markdown, TaskItem, TaskList } = loaded ?? {}
   if (!form.isConnected) return
   const source = form.elements.markdown
   const visual = form.querySelector('.note-visual')
@@ -110,79 +140,98 @@ export async function mountEditor(form) {
   const linkPanel = form.querySelector('.note-link')
   const error = form.querySelector('.form-error')
   let changed = false
-  const editor = new Editor({
-    element: visual, content: source.value, contentType: 'markdown',
-    extensions: [StarterKit.configure({ link: { openOnClick: false, autolink: false } }), TaskList, TaskItem.configure({ nested: true }), Markdown],
-    editorProps: { attributes: { role: 'textbox', 'aria-label': 'نص الملاحظة', 'aria-multiline': 'true', dir: 'rtl' } },
-    onUpdate: () => { changed = true }
-  })
-  function refreshTools() {
-    for (const [, , tool, attributes] of tools) {
-      const button = toolbar.querySelector(`[data-tool="${tool}"]`)
-      if (tool === 'undo' || tool === 'redo') button.disabled = !editor.can()[tool]()
-      else button.setAttribute('aria-pressed', editor.isActive(tool, attributes))
-    }
+  let editor
+  try {
+    if (!Editor) throw new Error('Editor module unavailable')
+    editor = new Editor({
+      element: visual, content: source.value, contentType: 'markdown',
+      extensions: [StarterKit.configure({ link: { openOnClick: false, autolink: false } }), TaskList, TaskItem.configure({ nested: true }), Markdown],
+      editorProps: { attributes: { role: 'textbox', 'aria-label': 'نص الملاحظة', 'aria-multiline': 'true', dir: 'rtl' } },
+      onUpdate: () => { changed = true }
+    })
+    bindTools()
+  } catch (failure) {
+    console.warn('Rich editor unavailable', failure.name)
+    editor?.destroy()
+    editor = null
+    visual.hidden = toolbar.hidden = toggle.hidden = true
+    source.hidden = false
+    error.textContent = 'التنسيق غير متاح حاليًا. يمكنك تعديل النص وحفظه بصيغة Markdown.'
   }
-  editor.on('transaction', refreshTools)
-  refreshTools()
-  function hideLink() {
-    linkPanel.hidden = url.disabled = true
-    error.textContent = ''
-  }
-  function applyLink(remove) {
-    const href = url.value.trim()
-    if (!remove && !/^https?:\/\/[^\s]+$/i.test(href)) {
-      error.textContent = 'أدخل رابطًا يبدأ بـ https:// أو http://'
-      return
-    }
-    const chain = editor.chain().focus().extendMarkRange('link')
-    if (remove) chain.unsetLink().run()
-    else if (editor.state.selection.empty && !editor.isActive('link')) {
-      chain.insertContent({ type: 'text', text: href, marks: [{ type: 'link', attrs: { href } }] }).run()
-    } else chain.setLink({ href }).run()
-    hideLink()
-  }
-  linkPanel.addEventListener('click', event => {
-    const action = event.target.closest('[data-link]')?.dataset.link
-    if (action) applyLink(action === 'remove')
-  })
-  url.addEventListener('keydown', event => {
-    if (event.key === 'Enter') { event.preventDefault(); applyLink(false) }
-  })
-  toolbar.addEventListener('mousedown', event => event.preventDefault())
-  toolbar.addEventListener('click', event => {
-    const name = event.target.closest('[data-tool]')?.dataset.tool
-    if (!name) return
-    if (name === 'link') {
-      url.value = editor.getAttributes('link').href || ''
-      linkPanel.hidden = url.disabled = false
-      url.focus()
-      return
-    }
-    hideLink()
-    const chain = editor.chain().focus()
-    if (name === 'undo' || name === 'redo') chain[name]().run()
-    else if (name === 'heading') chain.toggleHeading({ level: 2 }).run()
-    else chain[`toggle${name[0].toUpperCase()}${name.slice(1)}`]().run()
-  })
   function markdown() {
     return source.hidden && changed ? editor.getMarkdown() : source.value
   }
-  toggle.addEventListener('click', () => {
-    hideLink()
-    const showSource = source.hidden
-    if (showSource) source.value = markdown()
-    else {
-      editor.commands.setContent(source.value, { contentType: 'markdown', emitUpdate: false })
-      changed = false
+  function bindTools() {
+    function refreshTools() {
+      for (const [, , tool, attributes] of tools) {
+        const button = toolbar.querySelector(`[data-tool="${tool}"]`)
+        if (tool === 'undo' || tool === 'redo') button.disabled = !editor.can()[tool]()
+        else button.setAttribute('aria-pressed', editor.isActive(tool, attributes))
+      }
     }
-    visual.hidden = toolbar.hidden = showSource
-    source.hidden = !showSource
-    toggle.setAttribute('aria-pressed', showSource)
-    toggle.textContent = showSource ? 'العودة للمحرر' : 'عرض Markdown'
-    if (showSource) source.focus()
-    else editor.commands.focus()
-  })
+    editor.on('transaction', refreshTools)
+    refreshTools()
+    function hideLink() {
+      linkPanel.hidden = url.disabled = true
+      error.textContent = ''
+    }
+    function applyLink(remove) {
+      const href = url.value.trim()
+      if (!remove && !/^https?:\/\/[^\s]+$/i.test(href)) {
+        error.textContent = 'أدخل رابطًا يبدأ بـ https:// أو http://'
+        return
+      }
+      const chain = editor.chain().focus().extendMarkRange('link')
+      if (remove) chain.unsetLink().run()
+      else if (editor.state.selection.empty && !editor.isActive('link')) {
+        chain.insertContent({ type: 'text', text: href, marks: [{ type: 'link', attrs: { href } }] }).run()
+      } else chain.setLink({ href }).run()
+      hideLink()
+    }
+    linkPanel.addEventListener('click', event => {
+      const action = event.target.closest('[data-link]')?.dataset.link
+      if (action) applyLink(action === 'remove')
+    })
+    url.addEventListener('keydown', event => {
+      if (event.key === 'Enter') { event.preventDefault(); applyLink(false) }
+    })
+    toolbar.addEventListener('mousedown', event => event.preventDefault())
+    toolbar.addEventListener('click', event => {
+      const name = event.target.closest('[data-tool]')?.dataset.tool
+      if (!name) return
+      if (name === 'link') {
+        url.value = editor.getAttributes('link').href || ''
+        linkPanel.hidden = url.disabled = false
+        url.focus()
+        return
+      }
+      hideLink()
+      const chain = editor.chain().focus()
+      if (name === 'undo' || name === 'redo') chain[name]().run()
+      else if (name === 'heading') chain.toggleHeading({ level: 2 }).run()
+      else chain[`toggle${name[0].toUpperCase()}${name.slice(1)}`]().run()
+    })
+    toggle.addEventListener('click', () => {
+      hideLink()
+      const showSource = source.hidden
+      if (showSource) source.value = markdown()
+      else {
+        try {
+          editor.commands.setContent(source.value, { contentType: 'markdown', emitUpdate: false })
+        } catch {
+          error.textContent = 'تعذّر عرض التنسيق. يمكنك حفظ النص كما هو.'
+          return
+        }
+        changed = false
+      }
+      visual.hidden = toolbar.hidden = showSource
+      source.hidden = !showSource
+      toggle.setAttribute('aria-pressed', showSource)
+      toggle.textContent = showSource ? 'العودة للمحرر' : 'عرض Markdown'
+      if (showSource) source.focus()
+      else editor.commands.focus()
+    })
+  }
   const picker = form.querySelector('.emoji-area')
   const current = picker.querySelector('.emoji-current')
   const options = picker.querySelector('#emoji-options')
@@ -237,7 +286,19 @@ export async function mountEditor(form) {
   }
   form.elements.title.addEventListener('input', refresh)
   source.addEventListener('input', refresh)
-  editor.on('update', refresh)
+  editor?.on('update', refresh)
   paintEmoji()
-  return { markdown, emoji: () => picker.dataset.choice, destroy: () => { clearTimeout(timer); editor.destroy() } }
+  return {
+    markdown, emoji: () => picker.dataset.choice,
+    selection: () => {
+      const { from, to } = editor.state.selection
+      return editor.state.doc.textBetween(from, to, ' ')
+    },
+    beforeCursor: () => {
+      const { $from } = editor.state.selection
+      return $from.parent.textBetween(0, $from.parentOffset)
+    },
+    onSelection: fn => editor?.on('selectionUpdate', fn),
+    destroy: () => { clearTimeout(timer); editor?.destroy() }
+  }
 }

@@ -3,7 +3,8 @@ import './style.css'
 import './planner.css'
 import { installSnow } from './winter.js'
 import { categoriesFor, importableCategories, otherKind, nextColor } from './categories.js'
-import { notesPanel, noteForm, mountEditor } from './notes.js'
+import { notesPanel, noteForm, mountEditor, noteReader, readerTitle } from './notes.js'
+import { bindLinks, relatedMarkup } from './note-links.js'
 import dawnArt from './weather.webp'
 import morningArt from './morning.webp'
 import noonArt from './noon.webp'
@@ -44,6 +45,7 @@ const knownZone = () => location.timeZone || cities.find(city => city.name === c
 const state = {
   items: [], categories: [], notes: [], user: null, tab: 'reminders', pastLimit: 1, selected: '', categoryIds: [], calendarTasks: false,
   taskView: readLocal('mo3en.taskView', 'list'),
+  taskVisibility: { done: true, late: true, ...readLocal('mo3en.taskVisibility', {}) },
   timeZone: knownZone(), month: dateKey(new Date(), knownZone()).slice(0, 7), preferences: { ...preferences },
   formatTime: date => formatTime(date, state.preferences.hour24, state.timeZone)
 }
@@ -112,7 +114,12 @@ function updateState(data) {
     Object.assign(state, { selected: '', categoryIds: [], pastLimit: 1, month: dateKey(new Date(), state.timeZone).slice(0, 7) })
     lastMinute = -1
   }
+  const notesChanged = state.notes !== data.notes
   Object.assign(state, data)
+  if (dialog.open && data.user) {
+    refreshReader(notesChanged)
+    noteEditor?.links.render()
+  }
   const categories = categoriesFor(state, state.tab)
   state.categoryIds = state.categoryIds.filter(id => categories.some(category => category.id === id))
   renderAccount()
@@ -241,6 +248,7 @@ function tick() {
   }
   updateReminderTimers(now, today)
   if (Math.floor(now.getTime() / 60_000) !== lastMinute) {
+    if (dialog.open) refreshReader()
     lastMinute = Math.floor(now.getTime() / 60_000)
     void checkAlerts(now)
   }
@@ -282,6 +290,29 @@ dialog.addEventListener('close', () => {
   if (!dialog.open) disposeEditor()
 })
 
+function readNote(note, count = true) {
+  openDialog(readerTitle(note), noteReader(note, state))
+  originalNote = note
+  dialog.scrollTop = 0
+  if (count) void backend.openNote(note.id).catch(error => toast(errorMessage(error)))
+}
+
+function refreshReader(notesChanged = false) {
+  const reader = body.querySelector('.note-reader')
+  if (!reader) return
+  const note = state.notes.find(entry => entry.id === reader.dataset.id)
+  // Firestore may emit a newly linked task before the corresponding note snapshot.
+  if (!note) { if (notesChanged) dialog.close(); return }
+  if (notesChanged && note.updatedAt !== originalNote?.updatedAt) { readNote(note, false); return }
+  const target = reader.querySelector('.note-relations')
+  const markup = relatedMarkup(originalNote, state)
+  if (target.innerHTML !== markup) {
+    const active = target.contains(document.activeElement) && document.activeElement.dataset.id
+    target.innerHTML = markup
+    if (active) focusControl(`.note-related-row[data-id="${CSS.escape(active)}"]`)
+  }
+}
+
 async function showNote(note) {
   if (!requireAccount()) return
   openDialog(note ? 'تعديل الملاحظة' : 'ملاحظة جديدة', noteForm(note))
@@ -289,14 +320,15 @@ async function showNote(note) {
   const form = body.querySelector('form')
   const save = form.querySelector('[type="submit"]')
   save.disabled = true
-  if (note) void backend.openNote(note.id).catch(error => toast(errorMessage(error)))
   try {
     const editor = await mountEditor(form)
     if (!form.isConnected || !dialog.open) { editor?.destroy(); return }
+    editor.links = bindLinks(form, state, note, editor)
     noteEditor = editor
     save.disabled = false
-  } catch {
-    form.querySelector('.form-error').textContent = 'تعذّر تحميل المحرر. أعد فتح الملاحظة.'
+  } catch (error) {
+    console.error('Note form initialization', error.name)
+    form.querySelector('.form-error').textContent = 'تعذّر إعداد النموذج. انسخ نصك قبل تحديث الصفحة.'
   }
 }
 
@@ -503,9 +535,12 @@ async function submit(form) {
       if (markdown.length > 50000) throw new Error('الحد الأقصى للملاحظة 50000 حرف.')
       const value = { title, markdown, size: fields.size.value }
       if (originalNote?.emoji || noteEditor.emoji() !== 'auto') value.emoji = noteEditor.emoji()
-      await backend.saveNote(id, value, originalNote)
+      const { ids, tasks } = noteEditor.links.save()
+      if (ids.length || originalNote?.linkedIds) value.linkedIds = ids
+      const saved = await backend.saveNote(id, value, originalNote, tasks)
+      if (form.isConnected && dialog.open) readNote(saved, false)
       toast('تم حفظ الملاحظة')
-      break
+      return
     }
     case 'reminder':
     case 'task': {
@@ -612,9 +647,19 @@ async function action(button) {
   const item = state.items.find(record => record.id === id)
   switch (action) {
     case 'note-new': await showNote(); break
-    case 'note-open': {
-      const note = state.notes.find(record => record.id === id)
-      if (note) await showNote(note)
+    case 'note-open':
+    case 'note-edit': {
+      const note = action === 'note-edit' ? originalNote : state.notes.find(record => record.id === id)
+      if (note && action === 'note-open') readNote(note)
+      else if (note) await showNote(note)
+      break
+    }
+    case 'task-visibility': {
+      const key = button.dataset.status
+      state.taskVisibility[key] = !state.taskVisibility[key]
+      localStorage.setItem('mo3en.taskVisibility', JSON.stringify(state.taskVisibility))
+      renderPanel()
+      focusControl(`[data-action="task-visibility"][data-status="${key}"]`)
       break
     }
     case 'task-view':
@@ -673,7 +718,7 @@ async function action(button) {
         } finally {
           button.disabled = false
         }
-        focusControl('.agenda-panel [data-action="complete"], .agenda-panel [data-action="add"]')
+        if (!dialog.open) focusControl('.agenda-panel [data-action="complete"], .agenda-panel [data-action="add"]')
         toast(done ? 'تم إنهاء المهمة' : 'أُعيدت المهمة إلى القائمة')
       }
       break

@@ -86,10 +86,12 @@ function taskCard({ item, deadline, status }, categories, today) {
   </article>`
 }
 
-function taskPanel(rows, categories, today, columns) {
+function taskPanel(rows, categories, today, columns, visibility) {
   const cards = entries => entries.map(row => taskCard(row, categories, today)).join('')
   if (!columns) return `<div class="task-list">${cards(rows)}</div>`
   const titles = { past: 'المنتهية والفائتة', today: 'اليوم', tomorrow: 'غدًا', upcoming: 'القادمة' }
+  if (!visibility.done && !visibility.late) delete titles.past
+  else if (!visibility.done || !visibility.late) titles.past = visibility.done ? 'المنتهية' : 'الفائتة'
   const groups = Object.groupBy(rows, row => taskColumn(row, today))
   return `<div class="task-columns">${Object.entries(titles).map(([key, label]) => {
     const entries = groups[key] || []
@@ -109,7 +111,9 @@ export function panelMarkup(state, now) {
   const tabRecords = records.filter(item => item.kind === state.tab)
   const today = dateKey(now, state.timeZone)
   const reminders = tasks ? null : reminderRows(tabRecords, state, now)
-  const rows = reminders?.upcoming ?? taskRows(tabRecords, state.selected, today, columns)
+  const visibility = { done: true, late: true, ...state.taskVisibility }
+  const allTasks = tasks ? taskRows(tabRecords, state.selected, today, true) : []
+  const rows = reminders?.upcoming ?? allTasks.filter(row => row.status === 'open' || visibility[row.status])
   const done = tasks ? rows.filter(row => row.status === 'done').length : 0
   const total = rows.length + (reminders?.past.length ?? 0)
   return `
@@ -126,7 +130,11 @@ export function panelMarkup(state, now) {
         ${categories.map(category => `<button type="button" class="chip" data-action="filter" data-id="${e(category.id)}" ${colorStyle(category)} ${selectedCategories.includes(category.id) ? 'data-colored' : ''} aria-pressed="${selectedCategories.includes(category.id)}">${e(category.title)}</button>`).join('')}
         <button type="button" class="chip" data-action="categories" aria-label="إدارة التصنيفات" title="إدارة التصنيفات">${icon('plus')}</button>
       </div>
-      ${!tasks ? `<button type="button" class="text-button" data-action="smart" aria-pressed="${state.preferences.smart}" title="تقديم النوع الأهم عند تساوي الموعدين">${icon('sparkles')} ترجيح الأهمية</button>` : ''}
+      ${!tasks ? `<button type="button" class="text-button" data-action="smart" aria-pressed="${state.preferences.smart}" title="تقديم النوع الأهم عند تساوي الموعدين">${icon('sparkles')} ترجيح الأهمية</button>` :
+        `<div class="task-visibility" role="group" aria-label="إظهار المهام">
+          ${Object.entries({done:'المنتهية', late:'الفائتة'}).map(([key, label]) =>
+            `<button class="text-button" type="button" data-action="task-visibility" data-status="${key}" aria-pressed="${visibility[key]}" title="${visibility[key] ? 'إخفاء' : 'إظهار'} ${label}">${icon(visibility[key] ? 'circle-check' : 'circle-dashed')}${label} (${allTasks.filter(row => row.status === key).length})</button>`).join('')}
+        </div>`}
     </div>
     ${reminders?.past.length ? `<div class="reminder-history">
       ${reminders.remaining ? `<button type="button" class="text-button history-more" data-action="older" aria-controls="reminder-history-list">عرض تذكيرات أقدم (${reminders.remaining})</button>` : ''}
@@ -135,7 +143,7 @@ export function panelMarkup(state, now) {
       </div>
     </div>` : ''}
     ${!tasks && (!state.selected || state.selected === today) ? ongoingTasksMarkup(records, categoriesFor(state, 'tasks'), today) : ''}
-    ${tasks ? taskPanel(rows, categories, today, columns) : `<div class="entries reminder-entries">
+    ${tasks ? taskPanel(rows, categories, today, columns, visibility) : `<div class="entries reminder-entries">
       ${rows.map((row, index) => entry(row, section, now, today, index > 0 && rows[index - 1].occurrence !== row.occurrence)).join('')}
     </div>`}
     <div class="agenda-footer">

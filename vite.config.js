@@ -10,6 +10,7 @@ export default defineConfig(({ command, mode }) => {
   }
   return {
     base: './',
+    optimizeDeps: { include: ['marked', 'dompurify', '@tiptap/core', '@tiptap/starter-kit', '@tiptap/markdown', '@tiptap/extension-list'] },
     build: {
       rollupOptions: {
         input: { home: resolve(import.meta.dirname, 'index.html'), app: resolve(import.meta.dirname, 'app.html'), connect: resolve(import.meta.dirname, 'connect.html') }
