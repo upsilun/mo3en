@@ -28,7 +28,7 @@ function ongoingTasksMarkup(records, categories, today) {
       const end = deadline && deadline > today ? `حتى ${shortDate(deadline)}` : ''
       return `<article class="ongoing-task${category ? ' category-outline' : ''}" ${category ? colorStyle(category) : ''}>
       <div><h3>${e(item.title)}</h3>
-        ${category || end ? `<p>${category ? `<span class="category-tag">${e(category.title)}</span>` : ''}${end ? `<span>${end}</span>` : ''}</p>` : ''}
+        ${category || end ? `<p>${category ? `<span class="category-tag">${category.shared ? icon('users') : ''}${e(category.title)}</span>` : ''}${end ? `<span>${end}</span>` : ''}</p>` : ''}
       </div>
       ${completionButton(item)}
     </article>`
@@ -46,7 +46,7 @@ function entry(row, state, now, today, dayBreak) {
     ${emphasis ? `data-emphasis="${emphasis}"` : ''}>
     <span class="item-icon">${icon(typeIcon(item.type))}</span>
     <div><h3 class="item-title">${e(item.title)}</h3>
-      <div class="item-meta">${category ? `<span class="category-tag" ${colorStyle(category)}>${e(category.title)}</span>` : ''}
+      <div class="item-meta">${category ? `<span class="category-tag" ${colorStyle(category)}>${category.shared ? icon('users') : ''}${e(category.title)}</span>` : ''}
         <span>${e(item.type || 'تذكير')}</span>
         ${item.repeat && item.repeat !== 'once' ? `<span>${repeatNames[item.repeat]}</span>` : ''}
         ${item.time ? `<span>·</span><span>${e(state.formatTime(atTime(occurrence, item.time, state.timeZone)))}</span>` : ''}
@@ -61,6 +61,7 @@ function entry(row, state, now, today, dayBreak) {
 }
 
 function categoryFiltered(state) {
+  if (state.tab === 'notes') return state.items
   const selected = state.categoryIds ?? []
   return selected.length ? state.items.filter(item => selected.includes(item.category)) : state.items
 }
@@ -75,7 +76,7 @@ function taskCard({ item, deadline, status }, categories, today) {
     <div class="task-summary">
       <h3>${e(item.title)}</h3>
       <div class="item-meta">
-        ${category ? `<span class="category-tag">${e(category.title)}</span>` : ''}
+        ${category ? `<span class="category-tag">${category.shared ? icon('users') : ''}${e(category.title)}</span>` : ''}
         <span>${period}</span>
         ${item.repeat && item.repeat !== 'once' ? `<span>${icon('bell')} ${repeatNames[item.repeat]}</span>` : ''}
         ${done ? '<span>مكتملة</span>' : status === 'late' ? '<span>فات موعدها</span>' : ''}
@@ -101,6 +102,14 @@ function taskPanel(rows, categories, today, columns, visibility) {
   }).join('')}</div>`
 }
 
+export function categoryChips(categories, selected) {
+  return `<div class="chips category-filters" role="group" aria-label="تصفية حسب التصنيف">
+    <button type="button" class="chip" data-action="filter" data-id="" aria-pressed="${!selected.length}">الكل</button>
+    ${categories.map(category => `<button type="button" class="chip" data-action="filter" data-id="${e(category.id)}" ${colorStyle(category)} ${selected.includes(category.id) ? 'data-colored' : ''} aria-pressed="${selected.includes(category.id)}">${category.shared ? icon('users') : ''}${e(category.title)}</button>`).join('')}
+    <button type="button" class="chip category-manage" data-action="categories" aria-label="إدارة التصنيفات" title="إدارة التصنيفات">${icon('tags')} التصنيفات</button>
+  </div>`
+}
+
 export function panelMarkup(state, now) {
   const tasks = state.tab === 'tasks'
   const columns = tasks && state.taskView === 'columns'
@@ -121,16 +130,12 @@ export function panelMarkup(state, now) {
       ${tasks ? `<div class="view-options" role="group" aria-label="عرض المهام">
         <button class="text-button" type="button" data-action="task-view" data-view="list" aria-pressed="${!columns}">${icon('list')} قائمة</button>
         <button class="text-button" type="button" data-action="task-view" data-view="columns" aria-pressed="${columns}">${icon('columns-4')} أعمدة</button>
-      </div>` : ''}
-      <button type="button" data-action="add" class="button primary">${icon('plus')}${tasks ? 'مهمة جديدة' : 'تذكير جديد'}</button>
+      </div>` : `<button type="button" class="text-button" data-action="smart" aria-pressed="${state.preferences.smart}" title="تقديم النوع الأهم عند تساوي الموعدين">${icon('sparkles')} ترجيح الأهمية</button>`}
+      <button type="button" data-action="add" class="button primary create-action">${icon('plus')}${tasks ? 'مهمة جديدة' : 'تذكير جديد'}</button>
     </div>
     <div class="filters">
-      <div class="chips" role="group" aria-label="تصفية حسب التصنيف">
-        <button type="button" class="chip" data-action="filter" data-id="" aria-pressed="${!selectedCategories.length}">الكل</button>
-        ${categories.map(category => `<button type="button" class="chip" data-action="filter" data-id="${e(category.id)}" ${colorStyle(category)} ${selectedCategories.includes(category.id) ? 'data-colored' : ''} aria-pressed="${selectedCategories.includes(category.id)}">${e(category.title)}</button>`).join('')}
-        <button type="button" class="chip" data-action="categories" aria-label="إدارة التصنيفات" title="إدارة التصنيفات">${icon('plus')}</button>
-      </div>
-      ${!tasks ? `<button type="button" class="text-button" data-action="smart" aria-pressed="${state.preferences.smart}" title="تقديم النوع الأهم عند تساوي الموعدين">${icon('sparkles')} ترجيح الأهمية</button>` :
+      ${categoryChips(categories, selectedCategories)}
+      ${!tasks ? '' :
         `<div class="task-visibility" role="group" aria-label="إظهار المهام">
           ${Object.entries({done:'المنتهية', late:'الفائتة'}).map(([key, label]) =>
             `<button class="text-button" type="button" data-action="task-visibility" data-status="${key}" aria-pressed="${visibility[key]}" title="${visibility[key] ? 'إخفاء' : 'إظهار'} ${label}">${icon(visibility[key] ? 'circle-check' : 'circle-dashed')}${label} (${allTasks.filter(row => row.status === key).length})</button>`).join('')}
@@ -173,7 +178,7 @@ export function calendarMarkup(state, now) {
         const items = records.filter(item => item.kind === 'reminders' ? reminderOccurs(item, key) : taskOnCalendar(item, key))
         const markers = [...new Set(items.map(item => categoryColor(state.categories.find(category => category.id === item.category && (!category.kind || category.kind === item.kind)))))].slice(0, 3)
         const dayLabel = fullDate(key) + (items.length ? `، ${countLabel(items.length)}` : '')
-        const dayStyle = key === today ? 'today' : !key.startsWith(state.month) ? 'other-month' : key < today ? 'past-day' : ''
+        const dayStyle = calendarStyle(key, today, state.month)
         return `<button type="button" class="day ${dayStyle}"
           data-action="day" data-date="${key}" aria-pressed="${state.selected === key}" ${key === today ? 'aria-current="date"' : ''}
           aria-label="${dayLabel}" title="${dayLabel}">
@@ -185,4 +190,11 @@ export function calendarMarkup(state, now) {
       <button class="text-button" type="button" data-action="calendar-mode" aria-pressed="${state.calendarTasks}">${icon(state.calendarTasks ? 'list-todo' : 'calendar-days')} ${state.calendarTasks ? 'تقويم المهام' : 'التقويم العام'}</button>
       <button class="text-button" type="button" data-action="today">اليوم</button>
     </div>`
+}
+
+export function calendarStyle(key, today, month) {
+  if (key === today) return 'today'
+  if (key.slice(0, 7) < today.slice(0, 7)) return 'old-month'
+  if (key < today) return 'past-day'
+  return key.startsWith(month) && key.slice(0, 7) === today.slice(0, 7) ? '' : 'other-month'
 }

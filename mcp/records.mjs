@@ -26,6 +26,7 @@ export const recordFields = {
     type: z.string().trim().max(24).describe('Arabic reminder type, such as اجتماع or اختبار')
   },
   notes: {
+    category: common.category,
     title, markdown: z.string().max(50000), size: z.enum(['small', 'medium', 'large']),
     linkedIds: z.array(identifier).max(50).refine(ids => new Set(ids).size === ids.length)
       .describe('Only on explicit user request. Replace the note links with this full list of existing task and reminder IDs. [] unlinks all without deleting items. Omit to preserve.'),

@@ -18,13 +18,16 @@ export const actionRow = (label, id) => `<div class="form-actions">
   <button type="button" class="button" data-action="close">إلغاء</button><button type="submit" class="button primary">${label}</button>
 </div>`
 
-function categoryField(state, kind, value = '') {
-  const categories = categoriesFor(state, kind)
-  const available = importableCategories(state, kind)
-  return `<label>التصنيف<select name="category">
-    ${option('', 'بدون تصنيف', value)}
-    ${categories.map(category => option(category.id, category.title, value)).join('')}
+export function categoryField(state, kind, item) {
+  const value = item?.category || (state.categoryIds.length === 1 ? state.categoryIds[0] : '')
+  // Editing a private record never publishes it, and shared records stay in their list.
+  const categories = categoriesFor(state, kind).filter(c => !item || (item.shared ? c.id === value : !c.shared))
+  const available = kind === 'notes' || item?.shared ? [] : importableCategories(state, kind)
+  return `<label>التصنيف<select name="category" ${item?.shared ? 'disabled' : ''}>
+    ${item?.shared ? '' : option('', 'بدون تصنيف', value)}
+    ${categories.map(category => option(category.id, category.title + (category.shared ? ' · مشترك' : ''), value)).join('')}
   </select></label>
+  <p class="form-note share-hint" hidden>سيرى كل أعضاء التصنيف هذا العنصر ويمكنهم تعديله وحذفه.</p>
   ${available.length ? `<details class="category-import">
     <summary>استيراد من ${kind === 'tasks' ? 'التذكيرات' : 'المهام'} ${icon('chevron-down')}</summary>
     <div class="chips">${available.map(category => `<button type="button" class="chip" data-colored data-action="import-category" data-id="${e(category.id)}" ${colorStyle(category)}>${icon('plus')}${e(category.title)}</button>`).join('')}</div>
@@ -91,8 +94,8 @@ export function itemFormMarkup(state, item, now) {
   return `<form class="form" data-form="${task ? 'task' : 'reminder'}" data-id="${e(item?.id || '')}">
     <label>العنوان<input name="title" maxlength="120" required placeholder="${task ? 'ماذا تريد أن تنجز؟' : 'بماذا تريد أن تتذكّر؟'}" value="${e(item?.title || '')}"></label>
     ${task ? taskFields(item, start, advanced) : reminderFields(item, start, advanced)}
-    ${categoryField(state, task ? 'tasks' : 'reminders', item?.category)}
-    <button type="button" class="text-button" data-action="categories" data-return="${e(item?.id || 'new')}">${icon('plus')} إدارة التصنيفات</button>
+    ${categoryField(state, task ? 'tasks' : 'reminders', item)}
+    ${item?.shared ? '' : `<button type="button" class="text-button" data-action="categories" data-return="${e(item?.id || 'new')}">${icon('tags')} إدارة التصنيفات</button>`}
     ${errorField}${actionRow('حفظ', item?.id)}
   </form>`
 }
@@ -234,12 +237,15 @@ export function itemValue(form, old, today) {
   return { ...shared, kind: 'reminders', start, calendar, time: fields.time.value, type: fields.type.value.trim(), ...recurrenceValue(fields, old, start) }
 }
 
-export function categoryFormMarkup(categories) {
+export function categoryFormMarkup(categories, privateOnly = false) {
   return `<form class="form" data-form="category">
     <label>اسم التصنيف<input name="title" maxlength="32" required placeholder="مثل الجامعة أو مشاريع"></label>
+    ${privateOnly ? '' : `<label class="toggle"><input type="checkbox" name="shared"> ${icon('users')} تصنيف مشترك</label>
+    <p class="form-note" data-shared-info hidden>يبدأ التصنيف فارغًا. ادعُ الأعضاء بعد الإنشاء من إدارة التصنيفات.</p>`}
     ${categories.length ? `<div class="category-list">${categories.map(category => `
       <div class="category-row"><span class="category-tag" ${colorStyle(category)}>${e(category.title)}</span>
-        <button class="icon-button danger" type="button" data-action="confirm-category" data-id="${e(category.id)}" title="حذف" aria-label="حذف ${e(category.title)}">${icon('trash-2')}</button></div>`).join('')}</div>` : ''}
+        ${category.shared ? `<button class="text-button" type="button" data-action="members" data-id="${e(category.id)}">${icon('users')} الأعضاء</button>` :
+          `<button class="icon-button danger" type="button" data-action="confirm-category" data-id="${e(category.id)}" title="حذف" aria-label="حذف ${e(category.title)}">${icon('trash-2')}</button>`}</div>`).join('')}</div>` : ''}
     ${errorField}${actionRow('إضافة تصنيف')}
   </form>`
 }

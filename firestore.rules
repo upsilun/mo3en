@@ -97,7 +97,7 @@ service cloud.firestore {
       allow delete: if isOwner(owner);
       allow create, update: if (isOwner(owner) || (broker() && resource == null && delegated(owner, true)))
         && request.resource.data.keys().hasOnly(['title', 'color', 'kind'])
-        && request.resource.data.get('kind', 'reminders') in ['tasks', 'reminders']
+        && request.resource.data.get('kind', 'reminders') in ['tasks', 'reminders', 'notes']
         && isText(request.resource.data.title, 32) && request.resource.data.title.size() > 0
         && request.resource.data.color is string && request.resource.data.color.matches('#[0-9a-fA-F]{6}');
     }
@@ -109,7 +109,8 @@ service cloud.firestore {
     }
 
     function validNote(note) {
-      return note.keys().hasOnly(['title', 'markdown', 'size', 'opens', 'updatedAt', 'emoji', 'linkedIds'])
+      return note.keys().hasOnly(['title', 'markdown', 'size', 'opens', 'updatedAt', 'emoji', 'linkedIds', 'category'])
+        && isText(note.get('category', ''), 128)
         && (!('linkedIds' in note) || (note.linkedIds is list && note.linkedIds.size() <= 50
           && note.linkedIds.toSet().size() == note.linkedIds.size()))
         && (!('emoji' in note) || (isText(note.emoji, 48) && note.emoji.size() > 0))
@@ -118,6 +119,80 @@ service cloud.firestore {
         && note.size in ['small', 'medium', 'large']
         && note.opens is int && note.opens >= 0
         && note.updatedAt is int && note.updatedAt > 0 && note.updatedAt < 8640000000000000;
+    }
+
+    match /users/{owner}/goalGroups/{id} {
+      allow read, delete: if isOwner(owner);
+      allow create, update: if isOwner(owner)
+        && request.resource.data.keys().hasOnly(['title'])
+        && isText(request.resource.data.title, 64) && request.resource.data.title.size() > 0;
+    }
+
+    match /users/{owner}/goals/{id} {
+      allow read, delete: if isOwner(owner);
+      allow create, update: if isOwner(owner) && validGoal(request.resource.data);
+    }
+
+    function validGoal(g) {
+      return g.keys().hasOnly(['title', 'group', 'deadline', 'progress', 'steps', 'updatedAt'])
+        && isText(g.title, 120) && g.title.size() > 0 && isText(g.group, 128)
+        && (g.deadline == '' || isDate(g.deadline))
+        && g.progress is int && g.progress >= 0 && g.progress <= 100
+        && g.steps is list && g.steps.size() <= 40 && g.updatedAt is int;
+    }
+
+    // Opaque invitation IDs. There is no public user search or directory read.
+    match /inviteTargets/{uid} {
+      allow get, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && request.resource.data == {'enabled': true};
+    }
+
+    function spaceData(sid) {
+      return get(/databases/$(database)/documents/spaces/$(sid)).data;
+    }
+    function participant(sid) {
+      let key = sid + '_' + request.auth.uid;
+      return get(/databases/$(database)/documents/invitations/$(key)).data.status == 'accepted';
+    }
+    function member(sid) {
+      return request.auth != null && (spaceData(sid).owner == request.auth.uid || participant(sid));
+    }
+    function validSpace(s) {
+      return s.keys().hasOnly(['title','kind','color','owner'])
+        && s.kind in ['tasks', 'reminders', 'notes'] && isText(s.title, 32) && s.title.size() > 0
+        && s.color is string && s.color.matches('#[0-9a-fA-F]{6}');
+    }
+    match /spaces/{sid} {
+      allow create: if sid.matches('s_[a-f0-9-]{36}') && isOwner(request.resource.data.owner)
+        && validSpace(request.resource.data);
+      allow read: if isOwner(resource.data.owner);
+      match /entries/{id} {
+        allow read, delete: if member(sid);
+        allow create, update: if member(sid) && id.matches('[a-f0-9-]{36}')
+          && request.resource.data.category == sid && (
+            (spaceData(sid).kind == 'notes' && validNote(request.resource.data)
+              && !('linkedIds' in request.resource.data))
+            || (spaceData(sid).kind != 'notes' && request.resource.data.kind == spaceData(sid).kind
+              && validItem(request.resource.data))
+          );
+      }
+    }
+
+    function inviteAllowed(id, i) {
+      return i.keys().hasOnly(['space','category','owner','recipient','sender','status'])
+        && isOwner(i.owner) && i.recipient != i.owner && i.status == 'pending'
+        && i.sender == request.auth.token.email
+        && i.space.matches('s_[a-f0-9-]{36}') && i.recipient.matches('[a-zA-Z0-9_-]{1,128}')
+        && id == i.space + '_' + i.recipient
+        && i.category == spaceData(i.space) && i.category.owner == i.owner
+        && exists(/databases/$(database)/documents/inviteTargets/$(i.recipient));
+    }
+    match /invitations/{id} {
+      allow create: if request.auth != null && inviteAllowed(id, request.resource.data);
+      allow read, delete: if isOwner(resource.data.recipient) || isOwner(resource.data.owner);
+      allow update: if isOwner(resource.data.recipient) && resource.data.status == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status == 'accepted';
     }
 
     match /users/{owner}/preferences/main {

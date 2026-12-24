@@ -2,6 +2,7 @@ import { escaped as e, icon } from './ui.js'
 import { asDate, atTime, dateKey, gregorian } from './dates.js'
 import { taskCompleted, taskDeadline } from './tasks.js'
 import { reminderRows, reminderLabel } from './reminders.js'
+import { linkChoices } from './link-choices.js'
 
 const dateText = key => key ? gregorian(asDate(key), { day: 'numeric', month: 'long', year: 'numeric' }) : ''
 const isTask = item => item.kind === 'tasks'
@@ -75,6 +76,7 @@ export function bindLinks(form, state, note, editor) {
   const toggle = find('[data-rel=toggle]')
   const draftButton = find('[data-rel=draft]')
   let selection = ''
+  let showPast = false
   function render() {
     if (state.itemsReady) {
       const available = new Set([...state.items.map(item => item.id), ...pending.keys()])
@@ -86,14 +88,18 @@ export function bindLinks(form, state, note, editor) {
     if (picker.hidden) return
     const query = search.value.trim().toLowerCase()
     const options = state.items.filter(item => !selected.has(item.id) && item.title.toLowerCase().includes(query))
-    find('.link-results').innerHTML = options.map(item => `<button type="button" data-rel="add" data-id="${e(item.id)}">
-      ${icon(isTask(item) ? 'list-todo' : 'bell')}<span>${e(item.title)}</span><small>${label(item)} · ${dateText(item.start)}</small></button>`).join('') ||
-      '<small>لا توجد عناصر مطابقة متاحة للربط.</small>'
+    const { active, previous } = linkChoices(options, state.timeZone, new Date())
+    const row = ({item, date}) => `<button type="button" data-rel="add" data-id="${e(item.id)}">
+      ${icon(isTask(item) ? 'list-todo' : 'bell')}<span>${e(item.title)}</span><small>${label(item)} · ${dateText(date) || 'مستمرة'}</small></button>`
+    find('.link-results').innerHTML = (active.map(row).join('') || '<small>لا توجد عناصر جارية أو قادمة مطابقة.</small>') +
+      (previous.length ? `<button type="button" data-rel="past" aria-expanded="${showPast}">${showPast ? 'إخفاء' : 'عرض'} العناصر السابقة (${previous.length}) ${icon('chevron-down')}</button>` : '') +
+      (showPast ? previous.map(row).join('') : '')
   }
   function showPicker(open) {
     picker.hidden = !open
     toggle.setAttribute('aria-expanded', open)
     if (open) {
+      showPast = false
       search.value = ''
       render()
       search.focus()
@@ -125,6 +131,11 @@ export function bindLinks(form, state, note, editor) {
     feedback.textContent = ''
     const { rel, id } = button.dataset
     if (rel === 'toggle') showPicker(picker.hidden)
+    if (rel === 'past') {
+      showPast = !showPast
+      render()
+      find('[data-rel=past]')?.focus({preventScroll:true})
+    }
     if (rel === 'add') add(id)
     if (rel === 'remove') {
       selected.delete(id)
@@ -170,7 +181,7 @@ export function bindLinks(form, state, note, editor) {
   for (const event of ['select', 'keyup', 'pointerup']) source.addEventListener(event, updateSelection)
   draftButton.addEventListener('mousedown', event => event.preventDefault())
   paper.addEventListener('keydown', event => {
-    if (event.key !== '@' || event.isComposing || !event.target.closest('.note-visual,.note-source')) return
+    if (root.hidden || event.key !== '@' || event.isComposing || !event.target.closest('.note-visual,.note-source')) return
     const before = source.hidden ? editor.beforeCursor() : source.value.slice(0, source.selectionStart)
     if (before && !/\s$/.test(before)) return
     event.preventDefault()

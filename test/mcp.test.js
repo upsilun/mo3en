@@ -101,7 +101,9 @@ test('Delegated OAuth and Streamable HTTP · emulator', { skip: process.env.MO3E
   const category = await call('create_category',{title:'اختبار',kind:'tasks'})
   const task = await call('create_task',{title:'العرض',category:category.id,start:'2027-02-13'})
   await call('set_task_completion',{id:task.id,done:true})
-  const note = await call('create_note',{title:'رحلة',emoji:'🧳'})
+  const folder = await call('create_category',{kind:'notes',title:'السفر'})
+  const note = await call('create_note',{title:'رحلة',emoji:'🧳',category:folder.id})
+  assert.equal(note.category,folder.id)
   const reminder = await call('create_reminder',{title:'الموعد', start:'2027-02-14'})
   const ids = [task.id,reminder.id]
   await call('update_note',{id:note.id,changes:{linkedIds:ids}})

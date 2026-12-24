@@ -24,6 +24,7 @@
           <a class="brand" href="./" aria-label="معين"><img class="brand-icon" src="/mo3en-icon.png" alt=""><span>معين<span class="brand-period">.</span></span></a>
           <h1 id="board-title" hidden>لوحة اليوم</h1>
         <div class="toolbar">
+          <button type="button" id="inbox" class="icon-button" data-action="inbox" aria-label="الوارد" title="الوارد" hidden><i data-icon="inbox"></i><span hidden></span></button>
           <button class="icon-button theme-button" id="theme" type="button" aria-label="تبديل المظهر" title="تبديل المظهر" hidden><i data-icon="moon"></i></button>
           <button class="icon-button" id="settings" type="button" aria-label="الإعدادات" title="الإعدادات" hidden><i data-icon="settings-2"></i></button>
           <details id="display-menu" class="display-menu" hidden>
@@ -55,11 +56,11 @@
           </div>
           <div class="prayer-reveal"><div class="prayer-schedule" id="prayer-schedule" inert></div></div>
         </section>
-        <section class="agenda" aria-label="المهام والتذكيرات">
-          <div class="section-switch" role="tablist" aria-label="المهام والتذكيرات">
+        <section class="agenda" aria-label="لوحة التخطيط">
+          <div class="section-switch" role="tablist" aria-label="أقسام معين">
             <button type="button" id="tab-reminders" role="tab" aria-controls="panel-stage" data-tab="reminders" aria-selected="true">التذكيرات</button>
             <button type="button" id="tab-tasks" role="tab" aria-controls="panel-stage" data-tab="tasks" aria-selected="false" tabindex="-1">المهام</button>
-            <button type="button" id="tab-notes" role="tab" aria-controls="panel-stage" data-tab="notes" aria-selected="false" tabindex="-1">المفكرة</button>
+            <button type="button" id="tab-notes" role="tab" aria-controls="panel-stage" data-tab="notes" aria-selected="false" tabindex="-1">المفكرة والأهداف</button>
           </div>
           <div class="panel-stage" id="panel-stage" role="tabpanel" tabindex="0" aria-labelledby="tab-reminders"></div>
         </section>

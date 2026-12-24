@@ -1,8 +1,11 @@
 import { Marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { gregorian } from './dates.js'
-import { escaped as e, icon } from './ui.js'
-import { actionRow, errorField } from './forms.js'
+import { escaped as e, icon, colorStyle } from './ui.js'
+import { actionRow, categoryField, errorField } from './forms.js'
+import { categoryChips } from './board.js'
+import { categoriesFor } from './categories.js'
+import { goalsMarkup } from './goals.js'
 import { emojis, noteEmoji, singleEmoji } from './note-emoji.js'
 import { linkControls, relatedMarkup } from './note-links.js'
 
@@ -67,20 +70,32 @@ function noteContent(note) {
   return cardContent.get(note)
 }
 
-export function notesPanel(notes) {
-  const sorted = [...notes].sort((a, b) => b.opens - a.opens || sizeRank[b.size] - sizeRank[a.size]
+export function notesPanel(state) {
+  const goals = state.journal === 'goals'
+  const heading = `<div class="panel-heading">
+    <div class="view-options" role="group" aria-label="المفكرة والأهداف">
+      <button class="text-button" type="button" data-action="journal" data-view="notes" aria-pressed="${!goals}">${icon('notebook-pen')} ملاحظات</button>
+      <button class="text-button" type="button" data-action="journal" data-view="goals" aria-pressed="${goals}">${icon('target')} أهداف</button>
+    </div>
+    <button type="button" data-action="${goals ? 'goal-new' : 'note-new'}" class="button primary create-action">${icon('plus')}${goals ? 'هدف جديد' : 'ملاحظة جديدة'}</button>
+  </div>`
+  if (goals) return heading + goalsMarkup(state)
+  const categories = categoriesFor(state, 'notes')
+  const byId = new Map(categories.map(category => [category.id, category]))
+  const sorted = state.notes.filter(note => !state.categoryIds.length || state.categoryIds.includes(note.category))
+    .sort((a, b) => b.opens - a.opens || sizeRank[b.size] - sizeRank[a.size]
     || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id))
-  return `<div class="panel-heading">
-    <button type="button" data-action="note-new" class="button primary">${icon('plus')}ملاحظة جديدة</button>
-  </div>
-  <div class="notes-grid">${sorted.map(note => `<article class="note-card" data-size="${note.size}">
+  return `${heading}<div class="filters">${categoryChips(categories, state.categoryIds)}</div>
+  <div class="notes-grid">${sorted.map(note => {
+    const category = byId.get(note.category)
+    return `<article class="note-card" data-size="${note.size}" ${category ? colorStyle(category) : ''}>
     <h3><span class="note-glyph" aria-hidden="true">${noteContent(note).glyph}</span><button type="button" data-action="note-open" data-id="${e(note.id)}">${e(note.title)}</button></h3>
     <div class="note-prose" aria-hidden="true">${noteContent(note).body}</div>
-    <footer><time datetime="${new Date(note.updatedAt).toISOString()}">${gregorian(new Date(note.updatedAt), { day: 'numeric', month: 'long' })}</time>${icon('notebook-pen')}</footer>
-  </article>`).join('')}</div>`
+    <footer><time datetime="${new Date(note.updatedAt).toISOString()}">${gregorian(new Date(note.updatedAt), { day: 'numeric', month: 'long' })}</time>${category ? `<span>${category.shared ? icon('users') : ''} ${e(category.title)}</span>` : icon('notebook-pen')}</footer>
+  </article>` }).join('')}</div>`
 }
 
-export function noteForm(note) {
+export function noteForm(note, state) {
   const size = note?.size ?? 'medium'
   return `<form class="form note-form" data-form="note" data-id="${e(note?.id ?? crypto.randomUUID())}">
     <div class="emoji-area" data-choice="${e(note?.emoji || 'auto')}">
@@ -108,6 +123,7 @@ export function noteForm(note) {
       <div class="note-visual note-prose"></div>
       <textarea hidden class="note-source" name="markdown" dir="auto" aria-label="نص Markdown" maxlength="50000" spellcheck="false">${e(note?.markdown)}</textarea>
     </div>
+    ${categoryField(state, 'notes', note)}
     ${linkControls}
     <div class="note-options">
       <fieldset><legend>حجم البطاقة</legend>
@@ -116,7 +132,7 @@ export function noteForm(note) {
       <button type="button" data-source class="text-button" aria-pressed="false">عرض Markdown</button>
     </div>
     <div class="note-confirm" hidden>
-      <span>حذف الملاحظة؟</span>
+      <span>${note?.shared ? 'حذف الملاحظة لدى كل الأعضاء؟' : 'حذف الملاحظة؟'}</span>
       <button class="button" type="button" data-action="cancel-note-delete">تراجع</button>
       <button class="button danger" type="button" data-action="delete-note">تأكيد الحذف</button>
     </div>

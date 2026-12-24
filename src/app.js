@@ -1,6 +1,9 @@
 import '@fontsource-variable/rubik'
 import './style.css'
 import './planner.css'
+import './workspace.css'
+import { goalForm, groupForm, bindGoal, goalValues, goalProgress } from './goals.js'
+import { inboxMarkup, membersMarkup, membersList, kindNames, isSpace } from './sharing.js'
 import { installSnow } from './winter.js'
 import { categoriesFor, importableCategories, otherKind, nextColor } from './categories.js'
 import { notesPanel, noteForm, mountEditor, noteReader, readerTitle } from './notes.js'
@@ -45,6 +48,7 @@ const knownZone = () => location.timeZone || cities.find(city => city.name === c
 const state = {
   items: [], categories: [], notes: [], user: null, tab: 'reminders', pastLimit: 1, selected: '', categoryIds: [], calendarTasks: false,
   taskView: readLocal('mo3en.taskView', 'list'),
+  journal: 'notes', goals: [], goalGroups: [], incoming: [], outgoing: [],
   taskVisibility: { done: true, late: true, ...readLocal('mo3en.taskVisibility', {}) },
   timeZone: knownZone(), month: dateKey(new Date(), knownZone()).slice(0, 7), preferences: { ...preferences },
   formatTime: date => formatTime(date, state.preferences.hour24, state.timeZone)
@@ -79,16 +83,26 @@ function toast(message) {
   }, 4700)
 }
 
-function renderPanel() {
+function renderPanel(animate = false) {
   const next = document.createElement('div')
   next.className = 'agenda-panel'
-  next.innerHTML = state.tab === 'notes' ? notesPanel(state.notes) : panelMarkup(state, new Date())
+  next.innerHTML = state.tab === 'notes' ? notesPanel(state) : panelMarkup(state, new Date())
   stage.replaceChildren(next)
+  if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    stage.getAnimations().forEach(a => a.cancel())
+    stage.animate([{ opacity: .2, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 220, easing: 'cubic-bezier(.2,.7,.3,1)' })
+  }
 }
 
 function renderCalendar() { $('#calendar').innerHTML = calendarMarkup(state, new Date()) }
 
 function renderAccount() {
+  const count = state.incoming.filter(i => i.status === 'pending').length
+  $('#inbox').hidden = !state.user
+  $('#inbox span').hidden = !count
+  $('#inbox span').textContent = count
+  $('#inbox').title = count ? `الوارد · ${count}` : 'الوارد'
   const label = state.user ? 'حسابي' : 'تسجيل الدخول'
   $('#account span').textContent = label
   $('#account').setAttribute('aria-label', label)
@@ -111,12 +125,20 @@ function updateState(data) {
     if (state.user && dialog.open) dialog.close()
     categoryFilters = {}
     categoryReturn = null
+    state.journal = 'notes'
     Object.assign(state, { selected: '', categoryIds: [], pastLimit: 1, month: dateKey(new Date(), state.timeZone).slice(0, 7) })
     lastMinute = -1
   }
   const notesChanged = state.notes !== data.notes
   Object.assign(state, data)
   if (dialog.open && data.user) {
+    const members = body.querySelector('.members')
+    if (members && !members.querySelector('form') && !state.categories.some(c => c.id === members.dataset.id)) dialog.close()
+    const list = members?.querySelector('.member-list')
+    if (list) list.innerHTML = membersList(state, members.dataset.id)
+    if (body.querySelector('.inbox')) body.querySelector('.inbox').outerHTML = inboxMarkup(state)
+    const edit = body.querySelector('form[data-id]')
+    if (edit?.dataset.id.includes(':') && !state.categories.some(c => c.id === edit.dataset.id.split(':')[0])) dialog.close()
     refreshReader(notesChanged)
     noteEditor?.links.render()
   }
@@ -148,7 +170,7 @@ function changeTab(tab) {
     button.tabIndex = selected ? 0 : -1
   }
   stage.setAttribute('aria-labelledby', `tab-${tab}`)
-  renderPanel()
+  renderPanel(true)
   renderCalendar()
 }
 
@@ -293,6 +315,7 @@ dialog.addEventListener('close', () => {
 function readNote(note, count = true) {
   openDialog(readerTitle(note), noteReader(note, state))
   originalNote = note
+  if (state.notes.some(n => n.id === note.id)) body.querySelector('.note-reader').dataset.confirmed = 'true'
   dialog.scrollTop = 0
   if (count) void backend.openNote(note.id).catch(error => toast(errorMessage(error)))
 }
@@ -302,8 +325,12 @@ function refreshReader(notesChanged = false) {
   if (!reader) return
   const note = state.notes.find(entry => entry.id === reader.dataset.id)
   // Firestore may emit a newly linked task before the corresponding note snapshot.
-  if (!note) { if (notesChanged) dialog.close(); return }
-  if (notesChanged && note.updatedAt !== originalNote?.updatedAt) { readNote(note, false); return }
+  if (!note) {
+    if (notesChanged && reader.dataset.confirmed) dialog.close()
+    return
+  }
+  if (note.updatedAt === originalNote?.updatedAt) reader.dataset.confirmed = 'true'
+  if (notesChanged && note.updatedAt > originalNote?.updatedAt) { readNote(note, false); return }
   const target = reader.querySelector('.note-relations')
   const markup = relatedMarkup(originalNote, state)
   if (target.innerHTML !== markup) {
@@ -315,9 +342,10 @@ function refreshReader(notesChanged = false) {
 
 async function showNote(note) {
   if (!requireAccount()) return
-  openDialog(note ? 'تعديل الملاحظة' : 'ملاحظة جديدة', noteForm(note))
+  openDialog(note ? 'تعديل الملاحظة' : 'ملاحظة جديدة', noteForm(note, state))
   originalNote = note
   const form = body.querySelector('form')
+  bindPrivacyHint(form)
   const save = form.querySelector('[type="submit"]')
   save.disabled = true
   try {
@@ -330,6 +358,18 @@ async function showNote(note) {
     console.error('Note form initialization', error.name)
     form.querySelector('.form-error').textContent = 'تعذّر إعداد النموذج. انسخ نصك قبل تحديث الصفحة.'
   }
+}
+
+function bindPrivacyHint(form) {
+  function refresh() {
+    const shared = isSpace(form.elements.category.value)
+    const connections = form.querySelector('.note-connections')
+    if (connections) connections.hidden = shared
+    form.querySelector('.share-hint').hidden = !shared
+    form.querySelector('[type=submit]').textContent = shared ? 'حفظ للمجموعة' : 'حفظ'
+  }
+  form.elements.category.addEventListener('change', refresh)
+  refresh()
 }
 
 function openDialog(title, markup) {
@@ -353,14 +393,22 @@ function showItem(item = null, draft = null) {
   const form = body.querySelector('form')
   if (draft) for (const [name, value] of Object.entries(draft)) {
     const field = form.elements[name]
+    if (name === 'category' && draft.added && ![...field.options].some(option => option.value === value)) {
+      field.add(new Option(draft.added, value))
+    }
     if (field?.type === 'checkbox') field.checked = value
     else if (field) field.value = value
   }
   enhanceItemForm(form, state)
+  bindPrivacyHint(form)
 }
 
 function showCategories() {
-  openDialog(state.tab === 'tasks' ? 'تصنيفات المهام' : 'تصنيفات التذكيرات', categoryFormMarkup(categoriesFor(state, state.tab)))
+  const privateOnly = Boolean(categoryReturn?.item)
+  const categories = categoriesFor(state, state.tab).filter(c => !privateOnly || !c.shared)
+  openDialog('تصنيفات ' + kindNames[state.tab], categoryFormMarkup(categories, privateOnly))
+  const toggle = body.querySelector('[name=shared]')
+  if (toggle) toggle.onchange = () => { body.querySelector('[data-shared-info]').hidden = !toggle.checked }
 }
 
 function closeDialog() {
@@ -499,7 +547,7 @@ function locate(button) {
 
 function showDelete(group, item) {
   openDialog('تأكيد الحذف', `<form class="form" data-form="delete" data-group="${group}" data-id="${e(item.id)}">
-    <p>حذف «${e(item.title)}»؟${group === 'categories' ? ' ستبقى العناصر المرتبطة به.' : ''}</p>
+    <p>حذف «${e(item.title)}»؟${item.shared ? ' سيُحذف هذا العنصر لدى كل الأعضاء.' : group === 'categories' ? ' ستبقى العناصر المرتبطة به.' : ''}</p>
     ${errorField}${actionRow('تأكيد الحذف')}
   </form>`)
 }
@@ -533,10 +581,13 @@ async function submit(form) {
       if (!noteEditor) throw new Error('انتظر تحميل المحرر.')
       const markdown = noteEditor.markdown()
       if (markdown.length > 50000) throw new Error('الحد الأقصى للملاحظة 50000 حرف.')
-      const value = { title, markdown, size: fields.size.value }
+      const value = { title, markdown, size: fields.size.value, category: fields.category.value }
       if (originalNote?.emoji || noteEditor.emoji() !== 'auto') value.emoji = noteEditor.emoji()
       const { ids, tasks } = noteEditor.links.save()
-      if (ids.length || originalNote?.linkedIds) value.linkedIds = ids
+      if (ids.length || originalNote?.linkedIds) {
+        if (isSpace(value.category)) throw new Error('أزل الروابط الشخصية قبل المشاركة أو اختر تصنيفًا خاصًا.')
+        value.linkedIds = ids
+      }
       const saved = await backend.saveNote(id, value, originalNote, tasks)
       if (form.isConnected && dialog.open) readNote(saved, false)
       toast('تم حفظ الملاحظة')
@@ -554,12 +605,48 @@ async function submit(form) {
       const title = fields.title.value.trim()
       if (!title) throw new Error('اكتب اسم التصنيف أولًا.')
       if (categoriesFor(state, state.tab).some(category => category.title === title)) throw new Error('هذا التصنيف موجود بالفعل.')
-      const id = crypto.randomUUID()
-      await backend.put('categories', id, { title, kind: state.tab, color: nextColor(state.categories) })
-      if (categoryReturn) categoryReturn.draft.category = id
+      const shared = fields.shared?.checked
+      const id = (shared ? 's_' : '') + crypto.randomUUID()
+      const data = { title, kind: state.tab, color: nextColor(state.categories) }
+      if (shared) await backend.createSpace(id, data)
+      else await backend.put('categories', id, data)
+      if (shared && !categoryReturn) {
+        const category = { ...data, id, owner: state.user.uid }
+        openDialog(title, membersMarkup(state, category))
+        return
+      }
+      if (categoryReturn) {
+        categoryReturn.draft.category = id
+        categoryReturn.draft.added = title + (shared ? ' · مشترك' : '')
+      }
       closeDialog()
       toast('تمت إضافة التصنيف')
       return
+    }
+    case 'invite': {
+      const recipient = fields.recipient.value.trim()
+      if (state.outgoing.some(i => i.space === id && i.recipient === recipient)) throw new Error('هذا المستخدم عضو أو لديه دعوة بالفعل.')
+      try { await backend.invite(id, recipient) }
+      catch (error) {
+        if (error.code === 'permission-denied') throw new Error('تحقّق من المعرّف واطلب من صديقك فتح معين أولًا.')
+        throw error
+      }
+      fields.recipient.value = ''
+      toast('أُرسلت الدعوة')
+      return
+    }
+    case 'goalGroups': {
+      const title = fields.title.value.trim()
+      if (!title) throw new Error('اكتب اسم المجموعة.')
+      if (state.goalGroups.some(group => group.id !== id && group.title === title)) throw new Error('اسم المجموعة مستخدم.')
+      await backend.put('goalGroups', id || crypto.randomUUID(), { title })
+      break
+    }
+    case 'goals': {
+      const { goal, newGroup } = goalValues(form, state.goalGroups)
+      await backend.saveGoal(id || crypto.randomUUID(), goal, Number(form.dataset.version) || undefined, newGroup)
+      toast('تم حفظ الهدف')
+      break
     }
     case 'auth': {
       if (!backend) throw new Error('جارٍ الاتصال بـ Firebase. حاول خلال لحظات.')
@@ -646,6 +733,75 @@ async function action(button) {
   const { action, id, date } = button.dataset
   const item = state.items.find(record => record.id === id)
   switch (action) {
+    case 'inbox': openDialog('الوارد', inboxMarkup(state)); break
+    case 'copy-id':
+      await navigator.clipboard.writeText(state.user.uid)
+      toast('نُسخ معرّف الدعوة')
+      break
+    case 'members': {
+      const category = state.categories.find(c => c.id === id && c.shared)
+      if (category) openDialog(category.title, membersMarkup(state, category))
+      break
+    }
+    case 'accept': {
+      const invitation = state.incoming.find(i => i.id === id)
+      if (!invitation) break
+      await backend.accept(id)
+      toast('انضممت إلى «' + invitation.category.title + '» في ' + kindNames[invitation.category.kind])
+      break
+    }
+    case 'leave':
+    case 'withdraw': {
+      const leaving = action === 'leave'
+      const member = state.outgoing.find(i => i.id === id && i.status === 'accepted')
+      if ((leaving || member) && !button.dataset.confirm) {
+        button.dataset.confirm = '1'
+        button.textContent = leaving ? 'تأكيد المغادرة' : 'تأكيد الإزالة'
+        return
+      }
+      await backend.withdraw(id)
+      if (leaving) dialog.close()
+      toast(leaving ? 'غادرت التصنيف' : member ? 'أُزيل العضو' : 'أُغلقت الدعوة')
+      break
+    }
+    case 'journal':
+      if (state.journal === button.dataset.view) break
+      state.journal = button.dataset.view
+      renderPanel(true)
+      focusControl(`[data-action="journal"][data-view="${state.journal}"]`)
+      break
+    case 'group-new':
+    case 'edit-group': openDialog(id ? 'تعديل المجموعة' : 'مجموعة أهداف جديدة', groupForm(state.goalGroups.find(g => g.id === id))); break
+    case 'goal-new':
+    case 'edit-goal': {
+      const goal = action === 'edit-goal' ? state.goals.find(g => g.id === id) : null
+      openDialog(goal ? 'تعديل الهدف' : 'هدف جديد', goalForm(state, goal, id))
+      bindGoal(body.querySelector('form'))
+      break
+    }
+    case 'goal-remove': {
+      const form = button.closest('form')
+      const group = form.dataset.form
+      if (!button.dataset.confirm) {
+        button.textContent = group === 'goals' ? 'تأكيد حذف الهدف' : 'تأكيد الحذف وإبقاء الأهداف بدون مجموعة'
+        button.dataset.confirm = '1'
+        return
+      }
+      await backend.remove(group, form.dataset.id)
+      if (button.isConnected) dialog.close()
+      break
+    }
+    case 'step': {
+      const goal = state.goals.find(g => g.id === id)
+      if (!goal) break
+      button.disabled = true
+      const { title, deadline, group, updatedAt } = goal
+      const steps = goal.steps.map((s,i) => i === Number(button.dataset.index) ? { ...s, done: !s.done } : s)
+      try {
+        await backend.saveGoal(id, { title, group, deadline, steps, progress: goalProgress({ steps }) }, updatedAt)
+      } finally { button.disabled = false }
+      break
+    }
     case 'note-new': await showNote(); break
     case 'note-open':
     case 'note-edit': {
