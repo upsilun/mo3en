@@ -345,6 +345,7 @@ function closeDialog() {
 function showAuth(mode = 'signin') {
   if (state.user) {
     openDialog('حسابي', `<div class="form"><p dir="ltr">${e(state.user.email)}</p>
+      ${desktop ? '<p class="muted">إدارة اتصالات MCP من متصفحك عبر <bdi>mo3en.app/connect</bdi></p>' : '<a href="./connect.html" class="button">إدارة اتصالات MCP</a>'}
       <p class="muted">${useEmulators ? 'تُحفظ مهامك وتذكيراتك في محاكي Firebase على هذا الجهاز.' : `تُحفظ مهامك وتذكيراتك في Firestore · <bdi>${e(config.projectId)}</bdi>`}</p>
       <div class="form-actions"><button type="button" class="button danger" data-action="signout">تسجيل الخروج</button></div></div>`)
     return

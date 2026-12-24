@@ -1,0 +1,24 @@
+[hidden] { display:none !important; }
+body { min-height:100svh; display:grid; place-items:center; background:radial-gradient(ellipse at 50% 0,var(--glow),transparent 65%); }
+.connect { width:min(510px,100% - 30px); margin:28px auto; padding:clamp(22px,5vw,42px); background:var(--glass); border:1px solid var(--line); box-shadow:0 22px 80px #11112210; border-radius:30px; overflow-wrap:anywhere; }
+.connect h1 { margin-top:20px; font-size:clamp(1.85rem,5vw,2.35rem); }
+.connect p { color:var(--muted); margin:12px 0; }
+.connect :is(input,button) { font:inherit; color:inherit; background:var(--surface); border:1px solid var(--line); padding:11px 15px; border-radius:12px; }
+.connect button { cursor:pointer; }
+.connect button:hover { opacity:.78; }
+.connect button:disabled { cursor:progress; opacity:.55; }
+.connect .primary { background:var(--text);color:var(--page);font-weight:600; }
+.connect form { display:grid; gap:17px; margin-top:22px; }
+.connect form input { display:block; width:100%; margin-top:6px; }
+.connect a:not(.wordmark) { text-decoration:underline; text-underline-offset:4px; }
+.connect code { background:var(--surface); padding:14px; border-radius:12px; display:block; font-size:1rem; }
+.connect :is(#account,.decide,#list article) { display:flex; align-items:center; gap:12px; justify-content:space-between; flex-wrap:wrap; margin:14px 0; }
+.connect :is(#account,#list article) { border-bottom:1px solid var(--line); padding-block:0 16px; }
+.connect :is(#account,#list article) button { font-size:.88rem; padding:7px 11px; }
+.connect #client { display:block; font-size:1.4rem; }
+#list small { display:block; color:var(--muted); }
+#write { display:flex; align-items:center; gap:10px; cursor:pointer; }
+#write input { width:20px; height:20px; flex:none; accent-color:var(--text); }
+.decide .primary { flex:1; }
+#error { color:#cc4545; }
+.connect p:empty { display:none; }

@@ -5,6 +5,35 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == owner;
     }
 
+    function broker() {
+      return request.auth != null && request.auth.uid == 'mcp_38dcfef7b81e1b3bca864e43d2ae6d5e76bd0bd9';
+    }
+
+    function delegated(owner, write) {
+      let access = get(/databases/$(database)/documents/users/$(owner)/features/mcp).data;
+      return access.connections.size() > 0
+        && (write ? access.writeUntil : access.readUntil) > request.time.toMillis();
+    }
+
+    function planner(owner, write) {
+      return isOwner(owner) || (broker() && delegated(owner, write));
+    }
+
+    match /users/{owner}/features/mcp {
+      allow get: if isOwner(owner) || broker();
+      allow delete: if isOwner(owner);
+      allow create, update: if isOwner(owner)
+        && request.resource.data.keys().hasOnly(['connections', 'readUntil', 'writeUntil'])
+        && request.resource.data.connections is map && request.resource.data.connections.size() <= 12
+        && request.resource.data.readUntil is int && request.resource.data.writeUntil is int
+        && request.resource.data.writeUntil <= request.resource.data.readUntil
+        && request.resource.data.readUntil <= request.time.toMillis() + 7862400000;
+      allow update: if broker() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['connections', 'readUntil', 'writeUntil'])
+        && request.resource.data.readUntil <= resource.data.readUntil
+        && request.resource.data.writeUntil <= resource.data.writeUntil
+        && request.resource.data.connections.keys().hasOnly(resource.data.connections.keys());
+    }
+
     function isText(value, maximum) {
       return value is string && value.size() <= maximum;
     }
@@ -54,8 +83,9 @@ service cloud.firestore {
     }
 
     match /users/{owner}/items/{id} {
-      allow read, delete: if isOwner(owner);
-      allow create, update: if isOwner(owner) && validItem(request.resource.data);
+      allow read: if planner(owner, false);
+      allow delete: if isOwner(owner);
+      allow create, update: if planner(owner, true) && validItem(request.resource.data);
     }
 
     match /users/{owner}/features/recurrence {
@@ -63,8 +93,9 @@ service cloud.firestore {
     }
 
     match /users/{owner}/categories/{id} {
-      allow read, delete: if isOwner(owner);
-      allow create, update: if isOwner(owner)
+      allow read: if planner(owner, false);
+      allow delete: if isOwner(owner);
+      allow create, update: if (isOwner(owner) || (broker() && resource == null && delegated(owner, true)))
         && request.resource.data.keys().hasOnly(['title', 'color', 'kind'])
         && request.resource.data.get('kind', 'reminders') in ['tasks', 'reminders']
         && isText(request.resource.data.title, 32) && request.resource.data.title.size() > 0
@@ -72,8 +103,9 @@ service cloud.firestore {
     }
 
     match /users/{owner}/notes/{id} {
-      allow read, delete: if isOwner(owner);
-      allow create, update: if isOwner(owner) && validNote(request.resource.data);
+      allow read: if planner(owner, false);
+      allow delete: if isOwner(owner);
+      allow create, update: if planner(owner, true) && validNote(request.resource.data);
     }
 
     function validNote(note) {

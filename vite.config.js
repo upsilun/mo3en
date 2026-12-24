@@ -12,7 +12,7 @@ export default defineConfig(({ command, mode }) => {
     base: './',
     build: {
       rollupOptions: {
-        input: { home: resolve(import.meta.dirname, 'index.html'), app: resolve(import.meta.dirname, 'app.html') }
+        input: { home: resolve(import.meta.dirname, 'index.html'), app: resolve(import.meta.dirname, 'app.html'), connect: resolve(import.meta.dirname, 'connect.html') }
       }
     },
     server: {

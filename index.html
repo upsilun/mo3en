@@ -73,17 +73,18 @@
         <div class="agent-steps">
           <h3>اربط حسابك في 3 خطوات</h3>
           <ol>
-            <li>ثبّت <bdi>Node.js 22.12+</bdi>، ونزّل <a href="https://github.com/upsilun/mo3en">ملفات معين</a>. من مجلد المشروع شغّل <code>npm ci</code>، ثم اضبط إعدادات Firebase في <code>.env.local</code> كما في الدليل.</li>
-            <li>شغّل <code>npm run mcp:login</code> في طرفيتك الشخصية وسجّل دخولك هناك. احتفظ بكلمة المرور خارج محادثة الوكيل.</li>
-            <li>اختر الصيغة المناسبة، واستبدل مسار الملف بمساره على جهازك. أضف الإعدادات لعميلك وأعد تشغيل الاتصال.</li>
+            <li>انسخ رابط معين وأضفه في إعدادات وكيلك كخادم MCP عن بُعد.</li>
+            <li>اختر <bdi>Streamable HTTP</bdi> ومصادقة <bdi>OAuth</bdi>، ثم اضغط اتصال.</li>
+            <li>سجّل دخولك في معين وتحقّق من عنوان العودة. اسمح بالقراءة فقط أو أضف صلاحية التعديل.</li>
           </ol>
           <div class="agent-bar">
-            <button type="button" data-config="json" aria-pressed="true">JSON</button>
+            <button type="button" data-config="url" aria-pressed="true">الرابط</button>
+            <button type="button" data-config="json" aria-pressed="false">JSON</button>
             <button type="button" data-config="toml" aria-pressed="false">TOML</button>
-            <button type="button" id="copy-config" aria-live="polite">نسخ الإعدادات</button>
+            <button type="button" id="copy-config" aria-live="polite">نسخ</button>
           </div>
           <pre dir="ltr" tabindex="0"><code id="agent-config"></code></pre>
-          <p>اربط وكيلًا تثق به فقط. لفصل الحساب، شغّل <code>npm run mcp:logout</code>.</p>
+          <p>يعمل الربط حتى لو كان جهازك مغلقًا. تقدر تفصل أي وكيل من <a href="/connect">إدارة الاتصالات</a>.</p>
         </div>
       </section>
       <section class="download page-width" id="desktop" aria-labelledby="download-title">

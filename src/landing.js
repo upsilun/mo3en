@@ -34,20 +34,20 @@ window.addEventListener('storage', event => {
   if (event.key === 'mo3en.theme') applyTheme()
 })
 
-const path = 'C:/mo3en/mcp/server.mjs'
+const url = 'https://mo3en.app/mcp'
 const formats = {
-  json: JSON.stringify({ mcpServers: { mo3en: { command: 'node', args: [path] } } }, null, 2),
-  toml: `[mcp_servers.mo3en]\ncommand = "node"\nargs = ["${path}"]`
+  url, json: JSON.stringify({ mcpServers: { mo3en: { type: 'http', url } } }, null, 2),
+  toml: `[mcp_servers.mo3en]\nurl = "${url}"`
 }
 const code = document.querySelector('#agent-config')
 const copy = document.querySelector('#copy-config')
 const buttons = document.querySelectorAll('[data-config]')
-code.textContent = formats.json
+code.textContent = url
 let reset
 for (const button of buttons) button.addEventListener('click', () => {
   for (const item of buttons) item.setAttribute('aria-pressed', item === button)
   code.textContent = formats[button.dataset.config]
-  copy.textContent = 'نسخ الإعدادات'
+  copy.textContent = 'نسخ'
 })
 copy.addEventListener('click', async () => {
   try {
@@ -58,5 +58,5 @@ copy.addEventListener('click', async () => {
     copy.textContent = 'انسخ النص المحدّد'
   }
   clearTimeout(reset)
-  reset = setTimeout(() => { copy.textContent = 'نسخ الإعدادات' }, 2500)
+  reset = setTimeout(() => { copy.textContent = 'نسخ' }, 2500)
 })
