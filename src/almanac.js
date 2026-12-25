@@ -156,7 +156,7 @@ export function expandedCalendar(state, location, onlyMoon, onEdit) {
     const count = entries.length
     const plans = entries.filter(isPlan)
     const types = [...new Set(plans.map(i=>i.type))]
-    const limit = count > 3 ? 2 : 3
+    const limit = 3
     const title = longDate(key) + (hijri ? ' · '+h.day+' '+h.month+' '+h.year+' هـ' : '') +
       (count ? ' · '+entries.map(i => i.title).join('، ') : '')
     const label = `<span class="cell-number">${Number(key.slice(-2))}</span>` +
@@ -166,7 +166,7 @@ export function expandedCalendar(state, location, onlyMoon, onEdit) {
       ${key === today ? 'aria-current="date"' : ''} title="${e(title)}" aria-label="${e(title)}">
       <span class="cell-label">${label}</span>
       ${mini ? `<span class="mini-marks">${markers}</span>` :
-      `<span class="cell-strips">${entries.slice(0,limit).map(ribbon).join('')}${count>limit ? `<small>+${count-limit} أخرى</small>` : ''}</span>`}
+      `<span class="cell-strips" data-total="${count}">${entries.slice(0,limit).map(ribbon).join('')}<small hidden></small></span>`}
     </button>`
   }
 
@@ -191,6 +191,27 @@ export function expandedCalendar(state, location, onlyMoon, onEdit) {
     </section>`
   }
 
+  // Measure actual available space, including the WebView's zoom and font size.
+  const fit = new ResizeObserver(([{target}]) => {
+    if (!target.isConnected) return
+    const cell=target.querySelector('.al-day')
+    const height=cell.clientHeight
+    target.classList.toggle('short',height<103)
+    target.classList.toggle('tiny',height<64)
+    const label=cell.querySelector('.cell-label').offsetHeight
+    const room=height-label-(height<103?7:16)
+    const capacity=Math.max(0,Math.min(3,Math.floor(room/22)))
+    const withBadge=matchMedia('(max-width:760px)').matches ? Math.max(0,Math.floor((room-16)/22)) : capacity
+    for(const strip of target.querySelectorAll('.cell-strips')) {
+      const count=Number(strip.dataset.total)
+      const shown=count>capacity ? Math.min(withBadge,capacity) : count
+      strip.querySelectorAll('.ribbon').forEach((el,i)=>{el.hidden=i>=shown})
+      const extra=strip.lastElementChild
+      extra.hidden=count<=shown
+      extra.textContent=count>shown?'+'+(count-shown):''
+    }
+  })
+  dialog.addEventListener('close',()=>fit.disconnect())
   function draw() {
     indexDays()
     const year = month.slice(0,4)
@@ -221,6 +242,8 @@ export function expandedCalendar(state, location, onlyMoon, onEdit) {
     </div>
     <div class="al-body ${yearly ? 'year-grid' : 'full-month'}">${yearly
       ? Array.from({length:12}, (_,i)=>monthGrid(year+'-'+pad(i+1),true)).join('') : monthGrid(month,false)}</div>`
+    fit.disconnect()
+    if (!yearly && !onlyMoon) fit.observe(dialog.querySelector('.full-month'))
     dialog.querySelector('.al-body').scrollTop = scroll
     if (focus) dialog.querySelector(`[data-cal="${focus}"]${day ? '[data-day="'+day+'"]' : ''}`)?.focus({preventScroll:true})
     if (details.open && detailsDay && days.has(detailsDay)) showDay(detailsDay)
@@ -262,7 +285,7 @@ export function expandedCalendar(state, location, onlyMoon, onEdit) {
   }
 
   function click(event) {
-    const button = event.target.closest('[data-cal]')
+    const button = event.target.closest('[data-cal]') || event.target.closest('.mini-calendar')?.querySelector('.mini-title')
     if (!button) return
     const { cal, day, index } = button.dataset
     if (cal === 'close') return close()

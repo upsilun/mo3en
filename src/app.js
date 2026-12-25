@@ -90,48 +90,38 @@ function toast(message) {
   }, 4700)
 }
 
-// Keep the target alive between pointerdown and click. Firestore can publish
-// several independent snapshots during a single mouse or touch gesture.
-let press, pendingPanel = false, pendingCalendar = false, lastPanel, lastCalendar
-document.addEventListener('pointerdown', event => {
-  if (event.isPrimary && event.button === 0 && event.target.closest('#panel-stage, #calendar')) {
-    press = event.pointerId
+// Patch independent sections in place. An interrupted mouse/touch gesture must
+// never pause rendering or invalidate an unrelated click during a snapshot.
+let lastPanel, lastCalendar
+function patchSections(root, markup) {
+  const template = document.createElement('template')
+  template.innerHTML = markup
+  const next = [...template.content.children]
+  const key = el => el.classList[0] || el.tagName
+  const wanted = new Set(next.map(key))
+  for (const old of [...root.children]) if (!wanted.has(key(old))) old.remove()
+  for (const [i, node] of next.entries()) {
+    const old = root.children[i]
+    if (!old || key(old) !== key(node)) root.insertBefore(node,old || null)
+    else if (!old.isEqualNode(node)) {
+      if (node.matches('.filters,.calendar-heading') && old.className === node.className) patchSections(old,node.innerHTML)
+      else old.replaceWith(node)
+    }
   }
-}, true)
-function releasePress(event) {
-  if (press == null || (event.pointerId != null && event.pointerId !== press)) return
-  press = null
-  setTimeout(() => {
-    if (!state.user) return
-    if (pendingPanel) renderPanel()
-    if (pendingCalendar) renderCalendar()
-  }, 0)
+  while (root.children.length > next.length) root.lastElementChild.remove()
 }
-window.addEventListener('pointerup', releasePress, true)
-window.addEventListener('pointercancel', releasePress, true)
-window.addEventListener('blur', releasePress)
-window.addEventListener('pointermove', event => {
-  if (press != null && !event.buttons) releasePress(event)
-}, true)
-document.addEventListener('visibilitychange', () => { if (document.hidden) releasePress({}) })
 
 function renderPanel(animate = false) {
-  if (press != null && !animate) { pendingPanel = true; return }
-  pendingPanel = false
   const markup = state.tab === 'notes' ? notesPanel(state) : panelMarkup(state, new Date())
   if (lastPanel === markup && stage.firstElementChild) return
-  lastPanel = markup
-  const next = document.createElement('div')
-  next.className = 'agenda-panel'
-  next.innerHTML = markup
-  const active = stage.contains(document.activeElement) ? document.activeElement : null
-  for (const selector of ['.panel-heading', '.filters', '.journal-tabs']) {
-    const old = stage.querySelector(selector)
-    const fresh = next.querySelector(selector)
-    if (old && fresh?.isEqualNode(old)) fresh.replaceWith(old)
+  let panel = stage.firstElementChild
+  if (!panel || animate) {
+    panel = document.createElement('div')
+    panel.className = 'agenda-panel'
+    stage.replaceChildren(panel)
   }
-  stage.replaceChildren(next)
-  if (active?.isConnected) active.focus({ preventScroll:true })
+  patchSections(panel, markup)
+  lastPanel = markup
   if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     stage.getAnimations().forEach(a => a.cancel())
     stage.animate([{ opacity: .2, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }],
@@ -140,10 +130,8 @@ function renderPanel(animate = false) {
 }
 
 function renderCalendar() {
-  if (press != null) { pendingCalendar = true; return }
-  pendingCalendar = false
   const markup = calendarMarkup(state, new Date())
-  if (lastCalendar !== markup || !$('#calendar').firstElementChild) $('#calendar').innerHTML = markup
+  if (lastCalendar !== markup || !$('#calendar').firstElementChild) patchSections($('#calendar'), markup)
   lastCalendar = markup
 }
 
@@ -173,8 +161,8 @@ function renderTheme() {
 
 function updateState(data) {
   if (state.user?.uid !== data.user?.uid) {
-    press = lastPanel = lastCalendar = undefined
-    pendingPanel = pendingCalendar = false
+    lastPanel = lastCalendar = undefined
+    stage.replaceChildren()
     dismissCalendar()
     state.excluded = data.user ? readLocal('mo3en.excluded.' + data.user.uid, {}) : {}
     state.taskVisibility.done = false
@@ -304,7 +292,7 @@ async function refreshSky() {
 }
 
 function updateReminderTimers(now, today) {
-  if (!state.user || state.tab !== 'reminders' || press != null) return
+  if (!state.user || state.tab !== 'reminders') return
   for (const entry of stage.querySelectorAll('[data-due]')) {
     const due = Number(entry.dataset.due)
     if (due < now) {
@@ -1127,7 +1115,10 @@ async function action(button) {
 document.addEventListener('click', event => {
   if (displayMenu.open && !event.target.closest('#display-menu')) displayMenu.open = false
   const tab = event.target.closest('[data-tab]')
-  if (tab) changeTab(tab.dataset.tab)
+  if (tab && tab.dataset.tab === state.tab) {
+    lastPanel = undefined
+    renderPanel(true)
+  } else if (tab) changeTab(tab.dataset.tab)
   const button = event.target.closest('[data-action]')
   if (button) action(button).catch(error => toast(errorMessage(error)))
 })

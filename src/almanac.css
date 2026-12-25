@@ -52,7 +52,7 @@ body:has(.almanac[open], .calendar-details[open]) { overflow: hidden; }
 .al-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .date-grid { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); }
 .full-month { border: 1px solid var(--hairline); border-radius: 16px; }
-.full-month .date-grid { min-height: 100%; grid-template-rows: 34px repeat(var(--rows), minmax(72px,auto)); }
+.full-month .date-grid { height:100%; grid-template-rows: 30px repeat(var(--rows),minmax(0,1fr)); }
 .cal-week { color: var(--muted); text-align: center; font-size: .85rem; font-weight: 500; align-content: center; }
 .full-month .cal-week { position: sticky; top: 0; z-index: 1; background: var(--soft); }
 .full-month :is(.al-day, .off-day) { box-shadow: 0 -1px var(--hairline), 1px 0 var(--hairline); }
@@ -166,7 +166,6 @@ body:has(.almanac[open], .calendar-details[open]) { overflow: hidden; }
 @media (max-height: 820px) {
   .almanac[open] { padding-block:12px; gap:7px; }
   .al-options { padding:0; }
-  .full-month .date-grid { grid-template-rows:28px repeat(var(--rows),minmax(62px,auto)); }
   .full-month .al-day { padding:4px; gap:3px; }
   .cell-number { min-width:22px; height:22px; }
   .cell-label small { margin-top:1px; }
@@ -206,4 +205,70 @@ body:has(.almanac[open], .calendar-details[open]) { overflow: hidden; }
   .journal-tabs button { gap: 7px; padding-block: 12px; }
   .goal-ring { width: 72px; height: 72px; font-size: 1.06rem; }
   .task-card[data-status=done] { width: 94%; }
+}
+
+/* Fixed viewport. Extra appointments stay available in the day dialog. */
+.al-body { overflow:clip; }
+.full-month .al-day { min-height:0; position:relative; padding-block:5px; gap:3px; }
+.full-month .cell-label { flex:none; }
+.full-month .cell-strips { gap:2px; }
+.full-month .ribbon { height:20px; line-height:1.1; padding-block:1px; }
+.full-month .cell-strips small {
+  position:absolute; top:4px; left:4px; background:var(--button); color:var(--button-ink);
+  font-weight:550; font-size:.71rem; padding:1px 4px; border-radius:7px; direction:ltr;
+}
+.full-month.short .al-day { padding-block:2px; gap:2px; }
+.full-month.short .cell-number { min-width:21px; height:21px; }
+.full-month.short .cell-label small { font-size:.8rem; margin-top:0; }
+@media(min-width:761px) {
+  .full-month.short .cell-label { display:flex; align-items:center; gap:5px; }
+  .full-month.short .cell-label small { font-size:.78rem; }
+  .full-month.short .cell-label:has(small) { max-width:100%; }
+  .full-month.short .cell-label small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .full-month.short .al-day:has(.cell-strips small:not([hidden])) .cell-label { max-width:calc(100% - 24px); }
+}
+.full-month.tiny .cell-label small { display:none; }
+@media(max-width:760px) {
+  .full-month .cell-strips small { font-size:.65rem; padding:0 3px; top:auto; bottom:2px; left:50%; transform:translateX(-50%); }
+}
+.al-body.year-grid {
+  container-type:size; grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-template-rows:repeat(3,minmax(0,1fr)); gap:8px;
+}
+.mini-calendar { display:flex; flex-direction:column; min-height:0; padding:5px 9px; cursor:pointer; }
+.mini-calendar .date-grid { flex:1; min-height:0; grid-template-rows:repeat(7,minmax(0,1fr)); gap:1px; }
+.mini-calendar .cal-week { padding:0; }
+.mini-calendar .al-day { flex-direction:row; justify-content:center; min-height:0; }
+.mini-calendar .cell-number { min-width:18px; height:18px; }
+.mini-marks:empty { display:none; }
+.mini-marks { font-size:.65rem; }
+.mini-marks svg:not(:first-child) { display:none; }
+.mini-features { flex-wrap:nowrap; gap:1px; padding-top:2px; }
+.mini-features button[data-cal] { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:1px 2px; font-size:.74rem; }
+@container (height < 860px) {
+  .mini-calendar .cell-label small { display:none; }
+  .almanac .mini-title { font-size:1rem; padding:0 3px; }
+  .mini-calendar .cell-number { font-size:.79rem; height:17px; }
+  .mini-calendar .mini-features { display:none; }
+}
+@container (height < 545px) or (width < 920px) {
+  .mini-calendar .date-grid { display:none; }
+  .mini-calendar { justify-content:center; gap:6px; }
+  .mini-calendar .mini-features { display:grid; grid-template-columns:minmax(0,1fr); }
+  .mini-calendar .mini-features button:nth-child(n+3) { display:none; }
+}
+@media(max-width:960px) {
+  .al-body.year-grid { grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:repeat(4,minmax(0,1fr)); }
+  .almanac .mini-title { flex-direction:column; justify-content:center; font-size:.94rem; }
+  .mini-title small { margin:0; font-size:.7rem; padding:0; }
+  .mini-title svg { display:none; }
+  .mini-calendar { padding:4px; border-radius:11px; }
+}
+@media(max-height:560px) {
+  .almanac[open] { padding:5px; gap:3px; }
+  .al-head { gap:2px; }
+  .al-title h2 { font-size:1.22rem; }
+  .al-nav button[data-cal] { height:28px; }
+  .full-month .date-grid { grid-template-rows:19px repeat(var(--rows),minmax(0,1fr)); }
+  .mini-calendar .mini-features { display:none; }
 }

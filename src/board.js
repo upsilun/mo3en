@@ -177,7 +177,7 @@ export function calendarMarkup(state, now) {
       <button type="button" class="icon-button" data-action="month" data-delta="-1" aria-label="الشهر السابق" title="الشهر السابق">${icon('chevron-right')}</button>
       <button type="button" class="icon-button" data-action="month" data-delta="1" aria-label="الشهر التالي" title="الشهر التالي">${icon('chevron-left')}</button>
     </div></div>
-    <div class="calendar-grid" aria-label="${month}">
+    <div class="calendar-grid" style="--weeks:${slots/7}" aria-label="${month}">
       ${weekdays.map(name => `<span class="weekday" aria-hidden="true">${name}</span>`).join('')}
       ${days.map(key => {
         const items = records.filter(item => item.kind === 'reminders' ? reminderOccurs(item, key) : taskOnCalendar(item, key))

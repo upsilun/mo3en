@@ -222,6 +222,14 @@ h1 { font-size: clamp(2.1rem, 6.5vw, 4.45rem); line-height: 1.08; letter-spacing
 .day[aria-pressed="true"] { border-color: var(--muted); }
 .day-markers { display: flex; gap: 2px; justify-content: center; position: absolute; bottom: 4px; inset-inline: 0; }
 .calendar-footer { border-top: 1px solid var(--hairline); padding-top: 8px; color: var(--muted); font-size: .82rem; }
+.calendar-grid { height:221px; grid-template-rows:26px repeat(var(--weeks),minmax(0,1fr)); }
+.calendar-grid button.day { min-height:0; line-height:1; padding:1px 0 8px; }
+.calendar-heading > div:first-child { min-width:0; }
+.calendar-heading .muted { white-space:nowrap; }
+.calendar-nav { flex-shrink:0; }
+@media(max-width:600px) {
+  .calendar-grid { height:172px; grid-template-rows:22px repeat(var(--weeks),minmax(0,1fr)); }
+}
 .weather { display: inline-flex; align-items: center; gap: 5px; padding-inline: 4px; }
 .weather svg { width: 15px; height: 15px; }
 dialog { padding: 0; max-width: min(560px, 100% - 30px); width: 100%; max-height: calc(100% - 30px); color: var(--ink); border: 1px solid var(--hairline); border-radius: 20px; background: var(--panel); box-shadow: 0 20px 65px #0003; }
