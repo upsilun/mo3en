@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import { resolve } from 'node:path'
 import orbit from './api/orbit.js'
+import comets from './api/comets.js'
 
 export default defineConfig(({ command, mode }) => {
   const required = ['API_KEY', 'AUTH_DOMAIN', 'PROJECT_ID', 'APP_ID'].map(key => `VITE_FIREBASE_${key}`)
@@ -19,8 +20,8 @@ export default defineConfig(({ command, mode }) => {
     plugins: [{
       name: 'dev-orbit',
       configureServer(server) {
-        server.middlewares.use('/api/orbit', async (req, res) => {
-          const response = await orbit.fetch(req)
+        for (const [path,handler] of Object.entries({orbit,comets})) server.middlewares.use('/api/'+path, async (req, res) => {
+          const response = await handler.fetch(req)
           res.writeHead(response.status, Object.fromEntries(response.headers))
           res.end(await response.text())
         })

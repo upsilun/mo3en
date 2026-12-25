@@ -1,5 +1,6 @@
-import { Body, Equator, Horizon, Illumination, MoonPhase, NextMoonQuarter, Observer, SearchLunarEclipse,
-  SearchLocalSolarEclipse, SearchMoonQuarter, Seasons } from 'astronomy-engine'
+import { Body, Equator, Horizon, Illumination, MoonPhase, Observer, SearchLunarEclipse,
+  SearchLocalSolarEclipse, Seasons } from 'astronomy-engine'
+import { specialEvents } from './sky-events.js'
 import { atTime, dateKey, DAY, toHijri } from './dates.js'
 
 const lunarNames = ['محرّم','صفر','ربيع الأول','ربيع الآخر','جمادى الأولى','جمادى الآخرة','رجب','شعبان','رمضان','شوّال','ذو القعدة','ذو الحجة']
@@ -15,7 +16,7 @@ export function hijriInfo(key) {
   const code = toHijri(key)
   const [year, month, day] = code.split('-').map(Number)
   const festival = holidays[code.slice(5)]
-  return { year, month: lunarNames[month-1], day, festival }
+  return { year, number:month, month: lunarNames[month-1], day, festival }
 }
 const phases = ['المحاق','هلال متزايد','التربيع الأول','أحدب متزايد','البدر','أحدب متناقص','التربيع الأخير','هلال متناقص']
 const icons = ['🌑','🌒','🌓','🌔','🌕','🌖','🌗','🌘']
@@ -34,12 +35,6 @@ const seasons = [
 export function seasonAt(month, latitude) {
   return seasons[(Math.floor((month % 12) / 3) + (latitude < 0 ? 1 : 3)) % 4]
 }
-const quarterTips = [
-  'يقترب القمر من اتجاه الشمس. فرصة مناسبة لرصد النجوم في الأماكن المظلمة.',
-  'يضيء نصف قرص القمر تقريبًا. تظهر تفاصيل الحفر بوضوح قرب الحد بين الضوء والظل.',
-  'يكتمل ضوء القرص تقريبًا. ابحث عنه قرب الأفق الشرقي عند الغروب.',
-  'يضيء النصف الآخر من القرص. جرّب رصده في ساعات الصباح المبكرة.'
-]
 export function skyYear(year, city) {
   const events = []
   const { latitude, longitude, timeZone } = city
@@ -55,9 +50,7 @@ export function skyYear(year, city) {
     const [emoji,name,text] = seasons[(i + (latitude < 0 ? 2 : 0)) % 4]
     add(time.date, emoji, 'بداية ' + name, text, 'season')
   })
-  for (let q = SearchMoonQuarter(begin); q.time.date < end; q = NextMoonQuarter(q)) {
-    add(q.time.date, icons[q.quarter*2], phases[q.quarter*2], quarterTips[q.quarter], 'phase')
-  }
+  events.push(...specialEvents(year,city,observer,begin,end,add))
   const kind = { total: 'كلي', partial: 'جزئي', penumbral: 'شبه ظل', annular: 'حلقي' }
   for (let next = begin; next < end;) {
     const eclipse = SearchLunarEclipse(next)
@@ -77,7 +70,7 @@ export function skyYear(year, city) {
     add(peak, '🌒', 'كسوف ' + kind[eclipse.kind], `ذروة الكسوف في ${city.name}. لا تنظر مباشرة إلى الشمس. استخدم نظارات كسوف معتمدة وفق ISO 12312-2.`, 'eclipse')
     next = new Date(+peak + 10 * DAY)
   }
-  return events
+  return events.sort((a,b)=>a.key.localeCompare(b.key))
 }
 
 export function dayMoon(key, timeZone) {
@@ -85,15 +78,15 @@ export function dayMoon(key, timeZone) {
   return moonInfo(instant)
 }
 
-export function stationEvents(data, city, formatTime) {
+export function stationEvents(data, city, formatTime, now = Date.now()) {
   const time = ms => formatTime(new Date(ms))
-  const days = Object.groupBy(data.passes, pass => pass.key)
+  const days = Object.groupBy(data.passes.filter(p => p.quality >= 2 && p.end > now), pass => pass.key)
   const labels = ['غير مرئية','رؤية ضعيفة','رؤية محتملة','رؤية جيدة']
   return Object.entries(days).map(([key, passes]) => {
     const best = [...passes].sort((a,b) => b.quality-a.quality || b.elevation-a.elevation)[0]
     const description = passes.map(p =>
       `${time(p.start)} – ${time(p.end)} · ${labels[p.quality]}\nمن ${p.from} إلى ${p.to}، الارتفاع ${p.elevation}° عند ${time(p.peak)}. ${p.reason}`).join('\n\n')
-    return { key, type:'station', emoji:'🛰️', title:'المحطة · ' + labels[best.quality], instant:new Date(best.start),
+    return { key, type:'station', emoji:'🛰️', title:'مرور محطة الفضاء الدولية', instant:new Date(best.start),
       description: `محطة الفضاء الدولية فوق ${city.name} · توقعات تقريبية للمرور فوق 10° من الأفق.\n\n${description}` }
   })
 }

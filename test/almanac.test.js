@@ -5,6 +5,8 @@ import { predictPasses } from '../src/station.js'
 import { DAY, dateKey, fromHijri } from '../src/dates.js'
 import { visibleInCategory } from '../src/categories.js'
 import orbit from '../api/orbit.js'
+import comets from '../api/comets.js'
+import { cometEvents } from '../src/sky-events.js'
 
 const city = { name:'الرياض', latitude:24.71, longitude:46.67, timeZone:'Asia/Riyadh' }
 
@@ -22,18 +24,31 @@ test('Local events include both equinoxes, both solstices and the visible 2027 s
   const events = skyYear(2027, city)
   for (const event of events) {
     assert.ok(event.key.startsWith('2027-'))
-    assert.equal(event.key, dateKey(event.instant, city.timeZone))
+    if (event.instant) assert.equal(event.key, dateKey(event.instant, city.timeZone))
   }
   assert.equal(events.filter(e => e.type === 'season').length, 4)
   assert.ok(events.some(e => e.key === '2027-08-02' && e.title.startsWith('كسوف')))
   assert.equal(seasonAt(12,24)[1], 'الشتاء')
   assert.equal(seasonAt(12,-24)[1], 'الصيف')
   assert.equal(seasonAt(2,24)[1], 'الشتاء')
-  const quarters = events.filter(e => e.type === 'phase')
-  assert.ok(quarters.length >= 48)
-  const full = quarters.find(e => e.title === 'البدر')
+  assert.ok(!events.some(e=>e.type==='phase'))
+  assert.ok(events.some(e=>e.title.startsWith('اقتران')))
+  assert.ok(events.some(e=>e.title==='تقابل المريخ'))
+  assert.ok(events.some(e=>e.title.includes('البرشاويات')))
+  const full = events.find(e => e.type==='supermoon')
   assert.ok(moonInfo(full.instant).fraction > .99)
-  assert.ok(moonInfo(quarters.find(e => e.title === 'المحاق').instant).fraction < .01)
+  assert.ok(moonInfo(new Date('2027-08-02T10:00:00Z')).fraction < .01)
+})
+
+test('Comet feed parses column names, converts to local day and handles outages', async t => {
+  const fake = t.mock.method(globalThis,'fetch',async()=>Response.json({count:'1',fields:['dist','jd','des'],data:[['0.2',2451545,'Example']]}))
+  assert.equal((await comets.fetch({method:'GET',url:'/?year=1'})).status,400)
+  const req={method:'GET',url:'/?year=2000'}
+  const rows=await (await comets.fetch(req)).json()
+  assert.equal(cometEvents(rows,city)[0].key,'2000-01-01')
+  assert.equal(fake.mock.callCount(),1)
+  fake.mock.mockImplementation(async()=>{throw Error('offline')})
+  assert.equal((await comets.fetch(req)).status,503)
 })
 
 const tle = ["1 25544U 98067A   26358.47757750  .00005115  00000+0  97603-4 0  9996","2 25544  51.6329  78.2510 0006706 162.4517 197.6705 15.49976263601257"]
@@ -53,9 +68,11 @@ test('Pass prediction uses local sky conditions and orbital freshness', () => {
   }
   const overcast = predictPasses(tle,point,now,clouds)
   assert.ok(overcast.passes.every(p => p.quality <= 1))
-  const daily = stationEvents(overcast,point,d => d.toISOString())
-  assert.equal(daily.length, new Set(predictions.passes.map(p=>p.key)).size)
-  assert.ok(daily.some(d => d.description.includes('95%')))
+  assert.deepEqual(stationEvents(overcast,point,String,now),[])
+  const visible=stationEvents(predictions,point,String,now)
+  assert.ok(visible.length>0)
+  assert.ok(!visible.some(event=>/غير مرئية|رؤية ضعيفة/.test(event.description)))
+  assert.deepEqual(stationEvents(predictions,point,String,predictions.end),[])
   assert.throws(() => predictPasses(tle,city,new Date(+now + 8*DAY)), /Outdated/)
   assert.throws(() => predictPasses([],city,now), /Missing/)
 })

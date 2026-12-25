@@ -1,0 +1,79 @@
+.clock-time, .clock-copy button {
+  background:transparent; border:0; padding:0; color:inherit; text-shadow:inherit;
+  border-radius:9px; margin:auto;
+}
+.clock-copy button { font-size:inherit; }
+.clock-copy button:hover { text-decoration:underline; text-underline-offset:3px; }
+.clock-time:hover { text-shadow:0 2px 24px #fff4; }
+.clock-reveal, .prayer-strip, .prayer-reveal { position:relative; }
+.weather-art { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+.weather-art::before {
+  content:''; position:absolute; inset:0 -100% 0 0;
+  background:var(--cloud) repeat-x 0 0 / 50% 86%; opacity:var(--cover);
+}
+.weather-art.raining { background:linear-gradient(#0c1c3970,#24375455); }
+.weather-art i { position:absolute; height:14%; top:-16%; width:1px; border-radius:2px; background:linear-gradient(transparent,#deedffb0); }
+@media(prefers-reduced-motion:no-preference) {
+  .weather-art::before { animation:cloud-drift 92s linear infinite; }
+  .weather-art i { animation:rainfall linear infinite; }
+  @keyframes cloud-drift { to { transform:translateX(-50%); } }
+  @keyframes rainfall {
+    from { transform:translateY(0) rotate(12deg); }
+    to { transform:translate(-70px,900%) rotate(12deg); }
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  .weather-art i:nth-child(3n) { top:65%; transform:rotate(12deg); }
+}
+.clock-card .sky-moon { width:clamp(34px,6vw,56px); }
+.clock-card .snow-toggle { z-index:2; }
+.day.past-day:not(.today), .day.elapsed { background:color-mix(in srgb,var(--ink) 7%,var(--panel)); color:var(--muted); }
+.day-markers { bottom:1px; }
+.day-markers span { display:flex; }
+.day-markers svg { width:10px; height:10px; stroke-width:2.1; }
+@media(max-width:600px) {
+  .day-markers svg { width:8px; height:8px; }
+}
+[data-theme=dark] .day.past-day:not(.today), [data-theme=dark] .day.old-month { background:#141417; }
+.date-guide { display:flex; gap:7px; align-items:baseline; color:var(--muted); font-size:.78rem; font-weight:430; }
+.date-guide:has(bdi:empty) { display:none; }
+.account-head, .account-links { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.account-head>span {
+  display:grid; place-items:center; border-radius:50%; width:52px; height:52px;
+  color:var(--button-ink); background:var(--button);
+}
+.account-head svg { width:25px; height:25px; }
+.account-head strong { font-size:1.25rem; overflow-wrap:anywhere; }
+.account-head div { min-width:0; }
+.account-head p { color:var(--muted); overflow-wrap:anywhere; text-align:right; }
+.profile-facts { background:var(--soft); border-radius:15px; padding:12px 16px; display:grid; gap:10px; }
+.profile-facts p { display:flex; justify-content:space-between; gap:10px; font-size:.91rem; color:var(--muted); }
+.profile-facts b { color:var(--ink); font-weight:520; }
+.account-links button { flex:1; white-space:nowrap; }
+[data-form=settings] fieldset { min-width:0; padding:14px 16px; gap:13px; border-radius:16px; border:1px solid var(--hairline); }
+[data-form=settings] legend { padding:0 8px; font-weight:620; }
+[data-form=settings] .form-actions { background:var(--panel); position:sticky; bottom:0; padding-block:12px; box-shadow:0 18px var(--panel); }
+.desktop-app body { user-select:none; -webkit-user-select:none; overscroll-behavior-x:none; }
+.desktop-app { overscroll-behavior-x:none; }
+.desktop-app :is(input,textarea,[contenteditable=true],.note-reader,.note-form,.note-card,.note-prose) {
+  user-select:text; -webkit-user-select:text;
+}
+.mo-menu {
+  position:fixed; inset:auto; margin:0; min-width:213px; max-width:min(290px,94vw); max-height:90dvh;
+  border:1px solid var(--hairline); padding:6px; border-radius:17px;
+  color:var(--ink); background:color-mix(in srgb,var(--panel) 93%,transparent);
+  box-shadow:0 15px 48px #0002,0 2px 10px #0001; backdrop-filter:blur(20px);
+}
+.mo-menu:popover-open { display:grid; gap:1px; animation:open-dialog .13s ease-out; }
+.mo-menu button[data-command] {
+  display:flex; align-items:center; gap:12px; text-align:start; background:none; border:0; padding:10px 12px;
+  font-size:.94rem; font-weight:470; border-radius:11px; overflow-wrap:anywhere;
+}
+.mo-menu svg { width:17px; height:17px; flex-shrink:0; color:var(--muted); }
+.mo-menu button:has(.lucide-trash-2) { color:#c44755; }
+.mo-menu button:not(:first-child):has(.lucide-bell) { border-top:1px solid var(--hairline); }
+.mo-menu button:is(:hover,:focus-visible) { background:var(--hover); outline:none; }
+@media(max-width:530px) {
+  .clock-card .sky-moon { top:clamp(17%,var(--moon-height),38%); }
+  .clock-card .snow-toggle { top:9px; left:9px; width:31px; height:31px; }
+}

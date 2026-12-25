@@ -221,8 +221,6 @@ h1 { font-size: clamp(2.1rem, 6.5vw, 4.45rem); line-height: 1.08; letter-spacing
 .day.today { background: var(--button); color: var(--button-ink); }
 .day[aria-pressed="true"] { border-color: var(--muted); }
 .day-markers { display: flex; gap: 2px; justify-content: center; position: absolute; bottom: 4px; inset-inline: 0; }
-.day-marker { width: 5px; height: 5px; border-radius: 50%; border: 1px solid var(--category); }
-.day.today .day-marker { border-color: var(--button-ink); }
 .calendar-footer { border-top: 1px solid var(--hairline); padding-top: 8px; color: var(--muted); font-size: .82rem; }
 .weather { display: inline-flex; align-items: center; gap: 5px; padding-inline: 4px; }
 .weather svg { width: 15px; height: 15px; }

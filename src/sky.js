@@ -77,7 +77,7 @@ export async function currentCity({ latitude, longitude }) {
 export async function getWeather(location) {
   const params = new URLSearchParams({
     latitude: location.latitude, longitude: location.longitude,
-    current: 'temperature_2m,weather_code,is_day', timezone: 'auto'
+    current: 'temperature_2m,weather_code,is_day,cloud_cover,precipitation', timezone: 'auto'
   })
   const { current } = await json(`${weatherUrl}?${params}`)
   if (!Number.isFinite(current?.temperature_2m)) throw new Error('weather unavailable')
@@ -87,5 +87,6 @@ export async function getWeather(location) {
       : code <= 48 ? ['ضباب', 'cloud-fog']
         : code < 71 || [80, 81, 82].includes(code) ? ['أمطار', 'cloud-rain']
           : code >= 95 ? ['رعد', 'cloud-lightning'] : ['ثلوج', 'cloud-snow']
-  return { temperature: Math.round(current.temperature_2m), description, icon }
+  return { temperature: Math.round(current.temperature_2m), description, icon, code,
+    cover:current.cloud_cover ?? (code > 1 ? 70 : 0), precipitation:current.precipitation ?? 0 }
 }

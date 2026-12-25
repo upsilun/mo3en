@@ -5,6 +5,9 @@ import './workspace.css'
 import { goalForm, groupForm, bindGoal, goalValues, goalProgress } from './goals.js'
 import { inboxMarkup, membersMarkup, membersList, kindNames, isSpace } from './sharing.js'
 import { installSnow } from './winter.js'
+import { paintWeather } from './weather.js'
+import { installMenu } from './context-menu.js'
+import './controls.css'
 import { categoriesFor, importableCategories, otherKind, nextColor } from './categories.js'
 import { notesPanel, noteForm, mountEditor, noteReader, readerTitle } from './notes.js'
 import { bindLinks, relatedMarkup } from './note-links.js'
@@ -23,7 +26,7 @@ import { reminderLabel, reminderPageSize } from './reminders.js'
 import { requestSystemNotifications, sendSystemNotification } from './notifications.js'
 import { calendarMarkup, panelMarkup } from './board.js'
 import { actionRow, categoryFormMarkup, checkField, enhanceItemForm, errorField, itemFormMarkup, itemValue } from './forms.js'
-import { config, preferences, readLocal, useEmulators } from './storage.js'
+import { preferences, readLocal, useEmulators } from './storage.js'
 import { cloudStorageBackend } from './firebase.js'
 import { cities, clockPhase, currentCity, getPrayers, getWeather, nextPrayer } from './sky.js'
 import { categoryColor, escaped as e, hydrateIcons, icon } from './ui.js'
@@ -33,7 +36,7 @@ const dialog = $('#dialog')
 const body = $('#dialog-body')
 const stage = $('#panel-stage')
 const desktop = window.mo3enDesktop
-installSnow($('.clock-card'))
+const snow = installSnow()
 const nativeDisplay = Boolean(desktop?.setDisplayMode)
 const displayModes = {
   windowed: nativeDisplay ? 'نافذة عادية' : 'عرض عادي',
@@ -73,6 +76,7 @@ let skyError = false
 let skyJob = 0
 let deliveringAlerts = false
 const clock = $('.clock-card')
+const effects = { weather:true, moon:true, ...readLocal('mo3en.effects',{}) }
 
 function toast(message) {
   const node = $('#toast')
@@ -150,6 +154,7 @@ function renderAccount() {
   $('#inbox span').textContent = count
   $('#inbox').title = count ? `الوارد · ${count}` : 'الوارد'
   const label = state.user ? 'حسابي' : 'تسجيل الدخول'
+  $('#account').title = state.user?.displayName || label
   $('#account span').textContent = label
   $('#account').setAttribute('aria-label', label)
   for (const selector of ['#workspace', '#calendar', '#board-title', '#theme', '#settings']) $(selector).hidden = !state.user
@@ -235,7 +240,13 @@ function updateClock(now) {
   $('#clock-hijri').textContent = hijriLabel(now, state.timeZone)
   $('#clock-gregorian').textContent = gregorian(now, { day: 'numeric', month: 'long', year: 'numeric', timeZone: state.timeZone })
   const phase = clockPhase(now, prayers, state.timeZone)
-  paintClockMoon(clock, phase, now, location.latitude)
+  const timeButton = $('.clock-time')
+  timeButton.title = state.preferences.hour24 ? 'التبديل إلى 12 ساعة' : 'التبديل إلى 24 ساعة'
+  timeButton.setAttribute('aria-pressed',String(state.preferences.hour24))
+  if (effects.moon) paintClockMoon(clock, phase, now, location)
+  else clock.querySelector('.sky-moon').hidden = true
+  paintWeather(clock,effects.weather ? weather : null,phase)
+  snow.setCity(location)
   if (clock.dataset.phase !== phase) {
     clock.dataset.phase = phase
     clock.style.setProperty('--clock-art', `url("${clockArt[phase]}")`)
@@ -432,6 +443,21 @@ function openDialog(title, markup) {
   dialogVersion += 1
   body.innerHTML = `<div class="dialog-heading"><h2 id="dialog-title">${e(title)}</h2><button type="button" class="icon-button" data-action="close" aria-label="إغلاق">${icon('x')}</button></div>${markup}`
   dialog.setAttribute('aria-labelledby', 'dialog-title')
+  body.querySelectorAll('input[type=date], input[name=hijri]').forEach(field=>{
+    const guide=document.createElement('span')
+    guide.className='date-guide'
+    field.after(guide)
+    const update=()=>{
+      const lunar=field.name==='hijri'
+      const parts=field.value.split('-')
+      const valid=parts.length===3 && parts.every(x=>/^\d+$/.test(x))
+      const digits=valid ? (lunar ? parts : parts.reverse()).join('/') : ''
+      guide.innerHTML=`<bdi dir="ltr">${digits}</bdi><small dir="ltr">${lunar?'YYYY / MM / DD':'DD / MM / YYYY'}</small>`
+    }
+    field.addEventListener('input',update)
+    field.addEventListener('focus',update)
+    update()
+  })
   if (!dialog.open) dialog.showModal()
   body.querySelector('input:not([type="checkbox"]):not([hidden] *), select, .primary')?.focus()
 }
@@ -441,10 +467,10 @@ function requireAccount() {
   return true
 }
 
-function showItem(item = null, draft = null) {
+function showItem(item = null, draft = null, selected = state.selected) {
   if (!requireAccount()) return
   const isTask = (item?.kind || state.tab) === 'tasks'
-  openDialog(item ? (isTask ? 'تعديل المهمة' : 'تعديل التذكير') : (isTask ? 'مهمة جديدة' : 'تذكير جديد'), itemFormMarkup(state, item, new Date()))
+  openDialog(item ? (isTask ? 'تعديل المهمة' : 'تعديل التذكير') : (isTask ? 'مهمة جديدة' : 'تذكير جديد'), itemFormMarkup({...state,selected}, item, new Date()))
   const form = body.querySelector('form')
   if (draft) for (const [name, value] of Object.entries(draft)) {
     const field = form.elements[name]
@@ -479,10 +505,19 @@ function closeDialog() {
 
 function showAuth(mode = 'signin') {
   if (state.user) {
-    openDialog('حسابي', `<div class="form"><p dir="ltr">${e(state.user.email)}</p>
+    const user=state.user
+    const stamp=date=>date ? gregorian(new Date(date),{day:'numeric',month:'long',year:'numeric',timeZone:state.timeZone}) : '—'
+    openDialog('حسابي', `<form class="form profile" data-form="profile">
+      <div class="account-head"><span>${icon('user-round')}</span><div><strong>${e(user.displayName || 'حساب معين')}</strong><p dir="ltr">${e(user.email)}</p></div></div>
+      <label>اسم العرض<input name="displayName" maxlength="60" value="${e(user.displayName)}" autocomplete="nickname" placeholder="اسمك"></label>
+      <div class="profile-facts"><p>تاريخ الانضمام <b>${stamp(user.metadata.creationTime)}</b></p><p>آخر تسجيل دخول <b>${stamp(user.metadata.lastSignInTime)}</b></p>
+        <p>المدينة <b>${e(cityName())}</b></p><p>البريد الإلكتروني <b>${user.emailVerified?'موثّق':'غير موثّق'}</b></p></div>
+      <div class="account-links"><button class="button" type="button" data-action="copy-id">${icon('copy')} نسخ معرّف الدعوة</button>
+        <button class="button" type="button" data-action="password-help">تغيير كلمة المرور</button></div>
       ${desktop ? '<p class="muted">إدارة اتصالات MCP من متصفحك عبر <bdi>mo3en.app/connect</bdi></p>' : '<a href="./connect.html" class="button">إدارة اتصالات MCP</a>'}
-      <p class="muted">${useEmulators ? 'تُحفظ مهامك وتذكيراتك في محاكي Firebase على هذا الجهاز.' : `تُحفظ مهامك وتذكيراتك في Firestore · <bdi>${e(config.projectId)}</bdi>`}</p>
-      <div class="form-actions"><button type="button" class="button danger" data-action="signout">تسجيل الخروج</button></div></div>`)
+      <p class="form-note">${useEmulators ? 'بيئة اختبار محلية' : 'تتم مزامنة مخططاتك مع حساب معين.'}</p>
+      ${errorField}<div class="form-actions"><button type="button" class="text-button danger" data-action="signout">تسجيل الخروج</button>
+      <button type="submit" class="button primary">حفظ الاسم</button></div></form>`)
     return
   }
   const reset = mode === 'reset'
@@ -502,7 +537,19 @@ function showAuth(mode = 'signin') {
 async function showSettings() {
   const options = desktop && await desktop.getSettings()
   openDialog('الإعدادات', `<form class="form" data-form="settings">
+    <fieldset class="settings-group"><legend>المظهر والساعة</legend>
+    <label>المظهر<select name="theme"><option value="light">نهاري</option><option value="dark" ${state.preferences.theme==='dark'?'selected':''}>ليلي</option></select></label>
     ${checkField('hour24', 'عرض الساعة بنظام 24 ساعة', state.preferences.hour24)}
+    ${checkField('weather', 'الغيوم والمطر حسب طقس المدينة', effects.weather)}
+    ${checkField('moon', 'إظهار القمر على الساعة', effects.moon)}
+    ${snow.available() ? checkField('snow','ثلوج الشتاء على كامل الصفحة',snow.active()) : ''}
+    <button type="button" class="text-button" data-action="location">${icon('map-pin')} ${e(cityName())} · تغيير المدينة</button>
+    </fieldset>
+    <fieldset class="settings-group"><legend>التقويم على هذا الجهاز</legend>
+    ${checkField('hijri','التاريخ الهجري مع الميلادي',readLocal('mo3en.showHijri',false))}
+    ${checkField('discover','المناسبات والظواهر الفلكية',readLocal('mo3en.discover',false))}
+    </fieldset>
+    <fieldset class="settings-group"><legend>التذكيرات والإشعارات</legend>
     ${checkField('smart', 'ترجيح أهمية التذكيرات عند تساوي مواعيدها', state.preferences.smart)}
     ${checkField('alerts', 'تنبيه إضافي قبل التذكيرات المحددة بوقت وعند موعدها', state.preferences.alerts)}
     <label>التنبيه قبل التذكير المحدد بوقت<select name="lead">
@@ -512,6 +559,7 @@ async function showSettings() {
       <p class="form-note">تنبيهات الغد واليوم تلقائية عند 9 صباحًا، أو في موعد التذكير إذا كان أبكر. أبقِ معين شغّالًا لاستقبالها.</p>
       <button class="button" type="button" data-action="test-notification">${icon('bell')} ${desktop ? 'جرّب إشعار سطح المكتب' : 'فعّل وجرّب إشعار النظام'}</button>
     </div>
+    </fieldset>
     ${options ? `<fieldset class="settings-group"><legend>سطح المكتب</legend>
       ${checkField('secondary', 'الفتح على الشاشة الثانية', options.secondary)}
       ${nativeDisplay ? `<label>وضع العرض عند فتح معين<select name="displayMode">${Object.entries(displayModes).map(([value, label]) => `<option value="${value}" ${value === options.displayMode ? 'selected' : ''}>${label}</option>`).join('')}</select></label>` : checkField('fullscreen', 'ملء الشاشة عند فتح معين', options.fullscreen)}
@@ -723,9 +771,23 @@ async function submit(form) {
       if (form.dataset.group === 'categories') { showCategories(); toast('تم حذف التصنيف'); return }
       toast('تم الحذف')
       break
+    case 'profile':
+      await backend.renameAccount(fields.displayName.value.trim())
+      renderAccount()
+      toast('تم حفظ اسم العرض')
+      break
+    case 'password-link':
+      await backend.resetPassword(state.user.email)
+      toast('أُرسل رابط تغيير كلمة المرور إلى بريدك')
+      break
     case 'settings':
       if (!requireAccount()) return
-      await backend.put('preferences', 'main', { hour24: fields.hour24.checked, smart: fields.smart.checked, alerts: fields.alerts.checked, lead: Number(fields.lead.value) })
+      await backend.put('preferences', 'main', { theme:fields.theme.value, hour24: fields.hour24.checked, smart: fields.smart.checked, alerts: fields.alerts.checked, lead: Number(fields.lead.value) })
+      Object.assign(effects,{weather:fields.weather.checked,moon:fields.moon.checked})
+      localStorage.setItem('mo3en.effects',JSON.stringify(effects))
+      localStorage.setItem('mo3en.showHijri',JSON.stringify(fields.hijri.checked))
+      localStorage.setItem('mo3en.discover',JSON.stringify(fields.discover.checked))
+      if (fields.snow) snow.set(fields.snow.checked)
       if (desktop) await desktop.saveSettings({
         secondary: fields.secondary.checked,
         ...(nativeDisplay ? { displayMode: fields.displayMode.value } : { fullscreen: fields.fullscreen.checked }),
@@ -784,10 +846,30 @@ async function changeDisplay(mode) {
   renderDisplay(mode)
 }
 
+function toggleExcluded(id) {
+  const hidden = new Set(state.excluded[state.tab] || [])
+  if (hidden.has(id)) hidden.delete(id)
+  else hidden.add(id)
+  state.excluded[state.tab] = [...hidden]
+  state.categoryIds = state.categoryIds.filter(key => key !== id)
+  state.pastLimit = 1
+  renderPanel()
+  renderCalendar()
+  try { localStorage.setItem('mo3en.excluded.' + state.user.uid, JSON.stringify(state.excluded)) }
+  catch { toast('تغيّر العرض لهذه الجلسة فقط') }
+  return hidden.has(id)
+}
+
 async function action(button) {
   const { action, id, date } = button.dataset
   const item = state.items.find(record => record.id === id)
   switch (action) {
+    case 'hour-format':
+      await backend.put('preferences','main',{hour24:!state.preferences.hour24})
+      break
+    case 'password-help':
+      openDialog('تغيير كلمة المرور',`<form class="form" data-form="password-link"><p>نرسل رابط تغيير كلمة المرور إلى <bdi>${e(state.user.email)}</bdi></p>${errorField}${actionRow('إرسال الرابط')}</form>`)
+      break
     case 'inbox': openDialog('الوارد', inboxMarkup(state)); break
     case 'copy-id':
       await navigator.clipboard.writeText(state.user.uid)
@@ -901,16 +983,9 @@ async function action(button) {
     case 'add': showItem(); break
     case 'edit': if (item) showItem(item); break
     case 'exclude': {
-      const hidden = new Set(state.excluded[state.tab] || [])
-      if (hidden.has(id)) hidden.delete(id)
-      else hidden.add(id)
-      state.excluded[state.tab] = [...hidden]
-      localStorage.setItem('mo3en.excluded.' + state.user.uid, JSON.stringify(state.excluded))
-      state.categoryIds = state.categoryIds.filter(key => key !== id)
-      button.setAttribute('aria-pressed', String(hidden.has(id)))
-      button.innerHTML = hidden.has(id) ? icon('eye-off') + ' إظهار' : icon('eye') + ' إخفاء'
-      renderPanel()
-      renderCalendar()
+      const hidden = toggleExcluded(id)
+      button.setAttribute('aria-pressed', String(hidden))
+      button.innerHTML = hidden ? icon('eye-off') + ' إظهار' : icon('eye') + ' إخفاء'
       break
     }
     case 'filter':
@@ -984,8 +1059,9 @@ async function action(button) {
       break
     }
     case 'calendar-expand':
+    case 'date-info':
     case 'moon-info':
-      expandedCalendar(state, location, action === 'moon-info', item => {
+      expandedCalendar(state, location, action === 'calendar-expand' ? false : action, item => {
         changeTab(item.kind)
         showItem(item)
       })
@@ -1109,5 +1185,21 @@ hydrateIcons()
 renderDisplay(!nativeDisplay && wideWeb ? 'workarea' : 'windowed')
 updateState(state)
 const backend = cloudStorageBackend(updateState, error => toast(errorMessage(error)))
+installMenu({
+  desktop,state,exclude:toggleExcluded,notify:toast,confirmRemoval:item=>showDelete('items',item),
+  create(kind,day,id) {
+    if (!state.user) return
+    dismissCalendar()
+    if (kind === 'goals'||kind === 'notes') {
+      state.journal = kind
+      changeTab('notes')
+      renderPanel()
+      stage.querySelector('.create-action')?.click()
+    } else {
+      changeTab(kind)
+      showItem(id ? state.items.find(i=>i.id===id) : null,null,day || state.selected)
+    }
+  }
+})
 setInterval(tick, 15_000)
 setInterval(() => updateReminderTimers(Date.now()), 1_000)

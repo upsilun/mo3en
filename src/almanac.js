@@ -4,7 +4,8 @@ import { calendarRecords } from './board.js'
 import { reminderOccurs } from './reminders.js'
 import { taskCompleted, taskOnCalendar, taskDeadline } from './tasks.js'
 import { dayMoon, skyYear, hijriInfo, seasonAt, stationEvents } from './celestial.js'
-import { drawMoon } from './moon.js'
+import { cometEvents } from './sky-events.js'
+import { drawMoon, lunarPosition } from './moon.js'
 import { readLocal } from './storage.js'
 
 const weekdays = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت']
@@ -13,8 +14,12 @@ const monthName = month => gregorian(asDate(month+'-01'), { month:'long' })
 const dayFormatter = new Intl.DateTimeFormat(arabicLocale, { weekday:'long', day:'numeric', month:'long', year:'numeric' })
 const longDate = key => dayFormatter.format(asDate(key))
 const shortDate = key => gregorian(asDate(key), { day:'numeric', month:'long' })
-const colors = { season:'#56a381', festival:'#b78533', eclipse:'#9270cf', phase:'#7183be', station:'#487fa3', goal:'#c97b68' }
+const colors = { season:'#56a381', festival:'#b78533', eclipse:'#9270cf', planet:'#7e75bf', comet:'#50a3a3', meteor:'#7689bd', supermoon:'#d29b55', station:'#487fa3', goal:'#c97b68' }
 const memory = new Map()
+const plannerIcons = { reminder:'bell', task:'list-todo', goal:'target' }
+const isPlan = entry => Boolean(plannerIcons[entry.type])
+const dateCaption = (title,year,month,day) => `<div><strong>${title}</strong>
+  <bdi dir="ltr">${pad(day)}/${pad(month)}/${year}</bdi><small dir="ltr">DD / MM / YYYY</small></div>`
 let current, stationCache
 export function dismissCalendar() { current?.close() }
 export function refreshCalendar() { current?.refresh() }
@@ -78,6 +83,23 @@ export function expandedCalendar(state, location, onlyMoon, onEdit) {
   let hijri = readLocal('mo3en.showHijri', false) === true
   let discover = readLocal('mo3en.discover', false) === true
   let station, waiting = false, detailsDay
+  const comets = new Map()
+  let pendingFetch
+  function loadComets(year) {
+    if (comets.has(year) || onlyMoon) return
+    clearTimeout(pendingFetch)
+    pendingFetch = setTimeout(async () => {
+      comets.set(year,[])
+      try {
+        const res = await fetch('/api/comets?year='+year,{signal:AbortSignal.timeout(8500)})
+        if (!res.ok) return
+        const rows = await res.json()
+        if (current?.close !== close || !Array.isArray(rows) || !rows.length) return
+        comets.set(year,cometEvents(rows,city))
+        if (discover && Number(month.slice(0,4))===year) draw()
+      } catch { /* Offline: all calculated events remain available. */ }
+    },320)
+  }
   const dialog = document.createElement('dialog')
   const details = document.createElement('dialog')
   dialog.className = 'almanac'
@@ -87,6 +109,7 @@ export function expandedCalendar(state, location, onlyMoon, onEdit) {
   document.body.append(dialog, details)
   const close = () => {
     if (current?.close !== close) return
+    clearTimeout(pendingFetch)
     current = null
     for (const d of [details, dialog]) { d.close(); d.remove() }
   }
@@ -113,44 +136,36 @@ export function expandedCalendar(state, location, onlyMoon, onEdit) {
       }
     }
     if (!discover) return
+    if (onlyMoon) return
+    loadComets(year)
     const events = discoveryEvents(year,city)
     const passes = station ? stationEvents(station,city,state.formatTime) : []
-    for (const event of [...events,...passes]) {
+    for (const event of [...events,...passes,...(comets.get(year) || [])]) {
       if (days.has(event.key)) getDay(event.key).entries.push(event)
     }
   }
 
-  function stationStatus() {
-    if (!discover) return ''
-    const cityName = e(city.name)
-    if (waiting) return `🛰️ نحسب مرور المحطة فوق ${cityName}…`
-    if (!station) return `🛰️ تعذّر تحديث مدار المحطة. <button type="button" data-cal="retry">إعادة المحاولة</button>`
-    const end = dateKey(new Date(station.end), city.timeZone)
-    const scope = yearly ? month.slice(0,4) : month
-    const relevant = station.passes.filter(p => p.key.startsWith(scope) && p.end > Date.now())
-    const next = relevant.find(p => p.quality > 0)
-    const range = `التوقعات حتى ${shortDate(end)}`
-    if (next) return `<button type="button" data-cal="date" data-day="${next.key}">🛰️ أقرب فرصة لرؤية المحطة في ${cityName} · ${shortDate(next.key)}، ${state.formatTime(new Date(next.start))}</button>`
-    const within = scope >= today.slice(0,scope.length) && scope <= end.slice(0,scope.length)
-    return `🛰️ ${within ? 'لا مرور مرئي متوقّع في ' + cityName + ' ضمن هذه الفترة' : 'مرور المحطة في ' + cityName + ' متاح للأيام القريبة فقط'} · ${range}`
+  function ribbon(event,index) {
+    const plan=isPlan(event)
+    const title=(event.emoji ? event.emoji+' ' : '')+event.title
+    return `<span class="ribbon ${plan ? 'plan' : 'occasion'}${event.done ? ' completed' : ''}" data-ribbon="${index}" style="--tone:${event.color || colors[event.type]}" title="${e(title)}">${plan ? icon(plannerIcons[event.type]) : ''}<b>${e(title)}</b></span>`
   }
 
-  function ribbon(event, index) {
-    const color = event.color || colors[event.type]
-    const title = (event.emoji ? event.emoji+' ' : '') + event.title
-    return `<span class="ribbon${event.done ? ' completed' : ''}" data-ribbon="${index}" style="--tone:${color}" title="${e(title)}">${e(title)}</span>`
-  }
   function cell(key, mini) {
     const {hijri:h, entries} = getDay(key)
     const count = entries.length
+    const plans = entries.filter(isPlan)
+    const types = [...new Set(plans.map(i=>i.type))]
     const limit = count > 3 ? 2 : 3
-    const title = longDate(key) + (count ? ' · '+entries.map(i => i.title).join('، ') : '')
+    const title = longDate(key) + (hijri ? ' · '+h.day+' '+h.month+' '+h.year+' هـ' : '') +
+      (count ? ' · '+entries.map(i => i.title).join('، ') : '')
     const label = `<span class="cell-number">${Number(key.slice(-2))}</span>` +
-      (hijri ? `<small>${h.day}${!mini && (h.day === 1 || key.endsWith('-01')) ? ' <span>' + h.month + '</span>' : ''}</small>` : '')
-    return `<button type="button" class="al-day${key < today ? ' elapsed' : ''}" data-cal="date" data-day="${key}"
+      (hijri ? `<small>${h.day}<span> ${mini ? 'هـ' : h.month}</span></small>` : '')
+    const markers = types.map(t=>icon(plannerIcons[t])).join('') || (entries[0]?.type==='planet'?'🔭':entries[0]?.emoji || '')
+    return `<button type="button" class="al-day${key < today ? ' elapsed' : ''}${plans.length ? ' planned' : ''}" data-cal="date" data-day="${key}"
       ${key === today ? 'aria-current="date"' : ''} title="${e(title)}" aria-label="${e(title)}">
       <span class="cell-label">${label}</span>
-      ${mini ? `<span class="mini-dots">${entries.slice(0,3).map(i=>`<i style="background:${i.color || colors[i.type]}"></i>`).join('')}</span>` :
+      ${mini ? `<span class="mini-marks">${markers}</span>` :
       `<span class="cell-strips">${entries.slice(0,limit).map(ribbon).join('')}${count>limit ? `<small>+${count-limit} أخرى</small>` : ''}</span>`}
     </button>`
   }
@@ -166,21 +181,20 @@ export function expandedCalendar(state, location, onlyMoon, onEdit) {
       ${visible.map(day => day < 1 || day > n ? '<span class="off-day"></span>' : cell(m+'-'+pad(day),mini)).join('')}</div>`
     if (!mini) return grid
     const [emoji] = seasonAt(Number(m.slice(-2)),city.latitude)
-    const highlights = [...days.values()].filter(d => d.key.startsWith(m)).flatMap(d => d.entries)
-      .filter(ev => ['season','festival','eclipse','phase'].includes(ev.type))
-    const featured = highlights.filter(ev=>ev.type !== 'phase')
-    if (!featured.length && highlights.length) featured.push(highlights.find(i=>i.title==='البدر') || highlights[0])
+    const monthEvents = [...days.values()].filter(d=>d.key.startsWith(m)).flatMap(d=>d.entries)
+    const count = new Set(monthEvents.filter(isPlan).map(ev=>ev.item || ev)).size
+    const featured = monthEvents.filter(ev=>!isPlan(ev))
     return `<section class="mini-calendar">
-      <button type="button" class="mini-title" data-cal="month" data-month="${m}">${discover ? emoji+' ' : ''}${monthName(m)} ${icon('arrow-up-left')}</button>
+      <button type="button" class="mini-title" data-cal="month" data-month="${m}">${discover ? emoji+' ' : ''}${monthName(m)} ${count ? `<small>خطتك · ${count}</small>` : ''} ${icon('arrow-up-left')}</button>
       ${grid}${discover ? `<div class="mini-features">${featured.map(ev =>
-        `<button type="button" data-cal="date" data-day="${ev.key}">${ev.emoji} ${ev.title} · ${Number(ev.key.slice(-2))}</button>`).join('')}</div>` : ''}
+        `<button type="button" data-cal="date" data-day="${ev.key}">${ev.emoji} ${e(ev.title)} · ${Number(ev.key.slice(-2))}</button>`).join('')}</div>` : ''}
     </section>`
   }
 
   function draw() {
     indexDays()
     const year = month.slice(0,4)
-    const title = yearly ? year : monthName(month)+' '+year
+    const title = yearly ? 'سنة '+year : monthName(month)+' '+year
     const [emoji,name] = seasonAt(Number(month.slice(-2)),city.latitude)
     const first = days.values().next().value.hijri
     const last = [...days.values()].at(-1).hijri
@@ -190,20 +204,21 @@ export function expandedCalendar(state, location, onlyMoon, onEdit) {
     const day = active?.dataset.day
     const scroll = dialog.querySelector('.al-body')?.scrollTop || 0
     dialog.innerHTML = `<header class="al-head">
-      <div class="al-title"><h2>${title}</h2><p>${e(city.name)}${state.calendarTasks ? ' · المهام' : ''}${span}</p></div>
+      <div class="al-mode"><button data-cal="monthly" aria-pressed="${!yearly}">الشهر</button><button data-cal="yearly" aria-pressed="${yearly}">السنة</button></div>
       <div class="al-nav">
-        <button data-cal="prev" aria-label="السابق">${icon('chevron-right')}</button>
-        <button data-cal="today">اليوم</button>
-        <button data-cal="next" aria-label="التالي">${icon('chevron-left')}</button>
+        <button data-cal="prev" aria-label="${yearly?'السنة السابقة':'الشهر السابق'}">${icon('chevron-right')}</button>
+        <div class="al-title" aria-live="polite"><h2>${title}</h2></div>
+        <button data-cal="next" aria-label="${yearly?'السنة التالية':'الشهر التالي'}">${icon('chevron-left')}</button>
       </div>
-      <button type="button" class="icon-button" data-cal="close" aria-label="إغلاق التقويم">${icon('x')}</button>
+      <div class="al-actions"><button data-cal="today">${icon('calendar-days')} العودة لليوم</button>
+      <button type="button" class="icon-button" data-cal="close" aria-label="إغلاق التقويم">${icon('x')}</button></div>
     </header>
     <div class="al-options">
-      <div class="al-mode"><button data-cal="monthly" aria-pressed="${!yearly}">الشهر</button><button data-cal="yearly" aria-pressed="${yearly}">السنة</button></div>
+      <div class="al-context">${discover && !yearly ? `<button data-cal="season">${emoji} ${name}</button>` : ''}<span>${e(city.name)}${state.calendarTasks?' · المهام':''}<span class="al-hijri-span">${span}</span></span></div>
+      <div class="al-key">${icon('bell')} تذكير ${icon('list-todo')} مهمة ${icon('target')} هدف</div>
       <button type="button" class="al-toggle" data-cal="hijri" role="switch" aria-checked="${hijri}"><i></i>هجري</button>
       <button type="button" class="al-toggle" data-cal="discover" aria-pressed="${discover}">✨ اكتشف</button>
     </div>
-    ${discover ? `<div class="discovery-bar">${yearly ? '' : `<button data-cal="season">${emoji} ${name}</button>`}<span>${stationStatus()}</span></div>` : ''}
     <div class="al-body ${yearly ? 'year-grid' : 'full-month'}">${yearly
       ? Array.from({length:12}, (_,i)=>monthGrid(year+'-'+pad(i+1),true)).join('') : monthGrid(month,false)}</div>`
     dialog.querySelector('.al-body').scrollTop = scroll
@@ -215,12 +230,15 @@ export function expandedCalendar(state, location, onlyMoon, onEdit) {
   function showDay(key) {
     detailsDay = key
     const { hijri:h, entries } = getDay(key)
-    const moon = dayMoon(key,city.timeZone)
-    const includeHijri = hijri || entries.some(ev=>ev.type === 'festival')
+    const moon = onlyMoon==='moon-info' ? dayMoon(key,city.timeZone) : null
+    const pos = moon && lunarPosition(new Date(),city)
+    const [year,m,d]=key.split('-')
     details.innerHTML = `<div class="detail-heading"><div><h2 id="details-title">${longDate(key)}</h2>
-      <p>${includeHijri ? `${h.day} ${h.month} ${h.year} هـ · ` : ''}${e(city.name)}</p></div>${closer}</div>
-      <div class="phase-preview"><canvas width="200" height="200"></canvas><div><strong>${moon.name}</strong>
-        <p>إضاءة القمر <bdi dir="ltr">${moon.percent}%</bdi> · ${key === today ? 'الآن' : 'الساعة 8 مساءً'}</p></div></div>
+      <p>${e(city.name)}</p></div>${closer}</div>
+      <div class="date-pair">${dateCaption(d.replace(/^0/,'')+' '+monthName(key.slice(0,7))+' '+year,year,m,d)}
+      ${dateCaption(h.day+' '+h.month+' '+h.year+' هـ',h.year,h.number,h.day)}</div>
+      ${moon ? `<div class="phase-preview"><canvas width="200" height="200"></canvas><div><strong>${moon.name}</strong>
+        <p>الإضاءة الآن <bdi dir="ltr">${moon.percent}%</bdi> · ${pos.direction}</p><p>${Math.abs(Math.round(pos.altitude))}° ${pos.altitude<0?'تحت':'فوق'} الأفق · ${pos.distance.toLocaleString('en-US')} كم</p></div></div>` : ''}
       ${entries.map((ev,index) => `<article class="al-event" style="--tone:${ev.color || colors[ev.type]}">
         <div><h3>${ev.emoji || icon(ev.type === 'task' ? 'list-todo' : ev.type === 'goal' ? 'target' : 'bell')} ${e(ev.title)}</h3>
         ${ev.instant ? `<strong>${state.formatTime(ev.instant)}</strong>` : ''}
@@ -229,7 +247,7 @@ export function expandedCalendar(state, location, onlyMoon, onEdit) {
       </article>`).join('')}
       ${station && entries.some(i=>i.type==='station') ? `<small>بيانات المدار من ${e(station.source)} · السحب من Open-Meteo. الرؤية تقديرية وتتأثر بالعوائق والطقس.</small>` : ''}
       ${yearly ? `<button class="text-button" data-cal="month" data-month="${key.slice(0,7)}">عرض شهر ${monthName(key.slice(0,7))} ${icon('arrow-up-left')}</button>` : ''}`
-    void drawMoon(details.querySelector('canvas'), moon, city.latitude)
+    if (moon) void drawMoon(details.querySelector('canvas'), moon, city.latitude, pos)
     if (!details.open) details.showModal()
   }
 
@@ -239,7 +257,7 @@ export function expandedCalendar(state, location, onlyMoon, onEdit) {
       if (current?.close !== close) return
       waiting = false
       station = result
-      if (discover) draw()
+      if (discover && result?.passes.some(p=>p.quality>=2)) draw()
     })
   }
 
@@ -271,7 +289,6 @@ export function expandedCalendar(state, location, onlyMoon, onEdit) {
       details.showModal()
       return
     }
-    if (cal === 'retry') { stationCache = null; loadStation() }
     if (cal === 'prev' || cal === 'next') {
       const date = asDate(month+'-01')
       date.setMonth(date.getMonth() + (yearly ? 12 : 1) * (cal === 'prev' ? -1 : 1))
@@ -291,7 +308,12 @@ export function expandedCalendar(state, location, onlyMoon, onEdit) {
       if (discover && !station && !waiting) loadStation()
     }
     draw()
-    if (!['hijri','discover','retry'].includes(cal)) dialog.querySelector('.al-body').scrollTop = 0
+    if (!['hijri','discover'].includes(cal)) dialog.querySelector('.al-body').scrollTop = 0
+    if (cal === 'today') {
+      const cell = dialog.querySelector('[aria-current="date"]')
+      cell?.scrollIntoView({block:'nearest'})
+      cell?.focus({preventScroll:true})
+    }
   }
   current = { close, refresh() {
     const changedZone = city.timeZone !== state.timeZone

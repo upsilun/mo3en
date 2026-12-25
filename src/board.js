@@ -181,13 +181,17 @@ export function calendarMarkup(state, now) {
       ${weekdays.map(name => `<span class="weekday" aria-hidden="true">${name}</span>`).join('')}
       ${days.map(key => {
         const items = records.filter(item => item.kind === 'reminders' ? reminderOccurs(item, key) : taskOnCalendar(item, key))
-        const markers = [...new Set(items.map(item => categoryColor(state.categories.find(category => category.id === item.category && (!category.kind || category.kind === item.kind)))))].slice(0, 3)
+        const markers = [...new Set(items.map(item => item.kind))].map(kind => {
+          const item = items.find(entry=>entry.kind===kind)
+          const category = state.categories.find(c=>c.id===item.category)
+          return `<span style="color:${category ? categoryColor(category) : 'inherit'}">${icon(kind==='tasks'?'list-todo':'bell')}</span>`
+        })
         const dayLabel = fullDate(key) + (items.length ? `، ${countLabel(items.length)}` : '')
         const dayStyle = calendarStyle(key, today, state.month)
         return `<button type="button" class="day ${dayStyle}"
           data-action="day" data-date="${key}" aria-pressed="${state.selected === key}" ${key === today ? 'aria-current="date"' : ''}
           aria-label="${dayLabel}" title="${dayLabel}">
-          ${Number(key.slice(8))}${markers.length ? `<span class="day-markers" aria-hidden="true">${markers.map(color => `<span class="day-marker" style="--category:${color}"></span>`).join('')}</span>` : ''}
+          ${Number(key.slice(8))}${markers.length ? `<span class="day-markers" aria-hidden="true">${markers.join('')}</span>` : ''}
         </button>`
       }).join('')}
     </div>

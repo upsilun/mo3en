@@ -43,12 +43,12 @@
           <button type="button" class="snow-toggle" hidden></button>
           <div class="clock-reveal"><div class="clock-mask"><div class="clock-display" id="clock-display">
           <div class="clock-face" dir="ltr">
-            <div class="clock-time"><span id="clock-hours">00</span><span class="clock-colon">:</span><span id="clock-minutes">00</span></div>
+            <button type="button" class="clock-time" data-action="hour-format"><span id="clock-hours">00</span><span class="clock-colon">:</span><span id="clock-minutes">00</span></button>
             <div class="clock-meta" dir="rtl"><span id="clock-period"></span><button type="button" id="clock-city" class="text-button" data-action="location"></button></div>
           </div>
           <div class="clock-copy">
-            <p id="clock-hijri"></p>
-            <p id="clock-gregorian"></p>
+            <button id="clock-hijri" type="button" data-action="date-info" title="تفاصيل التاريخ"></button>
+            <button id="clock-gregorian" type="button" data-action="date-info" title="تفاصيل التاريخ"></button>
           </div>
           </div></div></div>
           <div class="prayer-strip">

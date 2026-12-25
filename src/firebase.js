@@ -1,4 +1,5 @@
 import { initializeApp } from 'firebase/app'
+import { updateProfile } from 'firebase/auth'
 import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, connectAuthEmulator, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from 'firebase/auth'
 import { getFirestore, connectFirestoreEmulator, collection, doc, getDocFromServer, onSnapshot, setDoc, deleteDoc, updateDoc, FieldPath, increment, runTransaction } from 'firebase/firestore'
 import { config, preferences, useEmulators } from './storage.js'
@@ -71,6 +72,7 @@ export function cloudStorageBackend(update, onError) {
     signIn: (email, password) => signInWithEmailAndPassword(auth, email, password),
     signUp: (email, password) => createUserWithEmailAndPassword(auth, email, password),
     resetPassword: email => sendPasswordResetEmail(auth, email),
+    renameAccount: displayName => updateProfile(auth.currentUser, {displayName}),
     signOut: () => signOut(auth),
     put: (group, id, value) => {
       const key = group === 'items' && isSpace(value.category) ? sharedId(value.category, id) : id
