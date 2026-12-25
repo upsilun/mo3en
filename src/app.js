@@ -86,11 +86,48 @@ function toast(message) {
   }, 4700)
 }
 
+// Keep the target alive between pointerdown and click. Firestore can publish
+// several independent snapshots during a single mouse or touch gesture.
+let press, pendingPanel = false, pendingCalendar = false, lastPanel, lastCalendar
+document.addEventListener('pointerdown', event => {
+  if (event.isPrimary && event.button === 0 && event.target.closest('#panel-stage, #calendar')) {
+    press = event.pointerId
+  }
+}, true)
+function releasePress(event) {
+  if (press == null || (event.pointerId != null && event.pointerId !== press)) return
+  press = null
+  setTimeout(() => {
+    if (!state.user) return
+    if (pendingPanel) renderPanel()
+    if (pendingCalendar) renderCalendar()
+  }, 0)
+}
+window.addEventListener('pointerup', releasePress, true)
+window.addEventListener('pointercancel', releasePress, true)
+window.addEventListener('blur', releasePress)
+window.addEventListener('pointermove', event => {
+  if (press != null && !event.buttons) releasePress(event)
+}, true)
+document.addEventListener('visibilitychange', () => { if (document.hidden) releasePress({}) })
+
 function renderPanel(animate = false) {
+  if (press != null && !animate) { pendingPanel = true; return }
+  pendingPanel = false
+  const markup = state.tab === 'notes' ? notesPanel(state) : panelMarkup(state, new Date())
+  if (lastPanel === markup && stage.firstElementChild) return
+  lastPanel = markup
   const next = document.createElement('div')
   next.className = 'agenda-panel'
-  next.innerHTML = state.tab === 'notes' ? notesPanel(state) : panelMarkup(state, new Date())
+  next.innerHTML = markup
+  const active = stage.contains(document.activeElement) ? document.activeElement : null
+  for (const selector of ['.panel-heading', '.filters', '.journal-tabs']) {
+    const old = stage.querySelector(selector)
+    const fresh = next.querySelector(selector)
+    if (old && fresh?.isEqualNode(old)) fresh.replaceWith(old)
+  }
   stage.replaceChildren(next)
+  if (active?.isConnected) active.focus({ preventScroll:true })
   if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     stage.getAnimations().forEach(a => a.cancel())
     stage.animate([{ opacity: .2, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }],
@@ -98,7 +135,13 @@ function renderPanel(animate = false) {
   }
 }
 
-function renderCalendar() { $('#calendar').innerHTML = calendarMarkup(state, new Date()) }
+function renderCalendar() {
+  if (press != null) { pendingCalendar = true; return }
+  pendingCalendar = false
+  const markup = calendarMarkup(state, new Date())
+  if (lastCalendar !== markup || !$('#calendar').firstElementChild) $('#calendar').innerHTML = markup
+  lastCalendar = markup
+}
 
 function renderAccount() {
   const count = state.incoming.filter(i => i.status === 'pending').length
@@ -125,6 +168,8 @@ function renderTheme() {
 
 function updateState(data) {
   if (state.user?.uid !== data.user?.uid) {
+    press = lastPanel = lastCalendar = undefined
+    pendingPanel = pendingCalendar = false
     dismissCalendar()
     state.excluded = data.user ? readLocal('mo3en.excluded.' + data.user.uid, {}) : {}
     state.taskVisibility.done = false
@@ -248,7 +293,7 @@ async function refreshSky() {
 }
 
 function updateReminderTimers(now, today) {
-  if (!state.user || state.tab !== 'reminders') return
+  if (!state.user || state.tab !== 'reminders' || press != null) return
   for (const entry of stage.querySelectorAll('[data-due]')) {
     const due = Number(entry.dataset.due)
     if (due < now) {
